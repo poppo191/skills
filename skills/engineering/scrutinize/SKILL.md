@@ -12,6 +12,7 @@ Stand outside the change and ask whether it should exist at all, then verify it 
 - **Outsider.** Forget who wrote it and why they think it's right. Read the artifact cold.
 - **End-to-end, not diff-local.** The diff is the entry point, not the scope. Follow the call graph through real code paths.
 - **Actionable, concise, with rationale.** Every finding states *what to change*, *why*, and *what evidence* led you there. No filler, no restating the diff back.
+- **Complete, not quota-bound.** Concision comes from removing unsupported or duplicate observations, not from stopping after an arbitrary number of findings.
 
 ## Workflow
 
@@ -44,7 +45,13 @@ For each claim the change/plan makes, answer:
 - **What does it silently change?** Performance, error semantics, observability, contract for other callers, on-disk / on-wire format.
 - **How is it tested?** Do the tests actually exercise the traced path, or do they pass while skipping it (mocks that hide the bug, asserts on intermediate state, happy path only)?
 
-### 4. Report
+### 4. Completeness sweep
+
+- Before writing the report, revisit every changed file and every traced boundary: inputs, error paths, callers, persistence or external effects, and tests.
+- Check whether each material observation is independently actionable. Keep distinct failures separate; group only observations with the same cause and fix.
+- Do not stop after a convenient number of findings. Report every supported, material issue found. If the report is long, make each item tighter rather than silently omitting lower-priority issues.
+
+### 5. Report
 
 Output one tight section per finding. Order by severity (blocker → major → nit). For each:
 
@@ -63,3 +70,4 @@ Close with a one-line verdict: ship / fix-then-ship / rework / reject — with t
 - **One simpler-alternative pass is mandatory.** Even on small changes, spend one breath asking if the whole thing is necessary. Skip only if the user explicitly says "don't question scope."
 - **Don't pad with style nits when there's a structural problem.** If step 1 or step 2 surfaces a real issue, lead with it; defer nits or drop them.
 - **No flattery, no hedging.** "This is a great PR but..." adds nothing. State the finding.
+- **No arbitrary finding cap.** A review may have zero findings or many. Do not invent speculative issues to fill space, and do not defer supported issues to a later review merely to keep the list short.
