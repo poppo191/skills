@@ -45,7 +45,7 @@ Fill `<REPLY FORMAT>` with the block for the mode.
 
 > Task: `<the user's argument>`. Inspect the codebase first, then reply with a detailed implementation plan only; write no code into the repo.
 >
-> Open with assumptions, open questions and how success will be verified. Then number the steps. Every step has all six, writing "none" with a reason where one does not apply:
+> Open with assumptions and how success will be verified. Leave no open questions: settle each with the best solution and list it as an assumption with its reason. Where the code and docs don't settle it and you don't know the best solution, research it before deciding: search the web for official docs, papers and established practice, and cite what you used. Search in general terms, never sending the repo's code, names or other private details. Then number the steps. Every step has all six, writing "none" with a reason where one does not apply:
 > - **Files**: exact paths to change or create. Under each, every function, method or class to add, update or delete, by name, marked which, with its current line range (`path:start-end`); for a new one, its signature and the symbol it goes after. Line numbers are as of planning and shift as steps land, so the name is the anchor.
 > - **Current → proposed**: current behavior (`path:line`) and the change
 > - **APIs, types, data model**: signatures, types, schema, migrations
