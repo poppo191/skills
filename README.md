@@ -1,4 +1,4 @@
-# 9arm-skills
+# skills
 
 Agent skills loaded by Claude Code.
 
@@ -20,7 +20,7 @@ Each skill is its own directory containing a `SKILL.md` (with YAML frontmatter �
 ### With `npx skills` (Recommended - works for every agent)
 
 ```bash
-npx skills add thananon/9arm-skills
+npx skills add poppo191/skills
 ```
 
 ### Alternative - Bash script
@@ -44,7 +44,9 @@ List every `SKILL.md` in the repo:
 - **[debug-mantra](./skills/engineering/debug-mantra/SKILL.md)** — Four-mantra debugging discipline: reproduce → trace the fail path → falsify the hypothesis → cross-reference every breadcrumb. Recites verbatim at session start, then applies in order before any fix.
 - **[post-mortem](./skills/engineering/post-mortem/SKILL.md)** — Write the canonical engineering record of a fixed bug — root cause, mechanism, fix, validation, how it slipped through. Engineer-audience; refuses to draft without a reliable repro, known cause, and validated fix.
 - **[scrutinize](./skills/engineering/scrutinize/SKILL.md)** — Outsider-perspective end-to-end review of a plan, PR, or code change. Questions intent (is there a simpler way?), traces the actual code path, and verifies the change does what it claims. Output is concise, actionable, with rationale.
-- **[qwen-agent](./skills/engineering/qwen-agent/SKILL.md)** — Delegate menial, well-scoped coding tasks to a cheap Qwen-backed subagent via the `claude-9arm` command. Use for bulk renames, formatting, boilerplate, grep-style summarization, scaffolding, and build/test reporting.
+- **[qwen-agent](./skills/engineering/qwen-agent/SKILL.md)** — Delegate menial, well-scoped coding tasks to a cheap Qwen-backed subagent via the `claude-pop` command. Use for bulk renames, formatting, boilerplate, grep-style summarization, scaffolding, and build/test reporting.
+- **[prepare-agent](./skills/engineering/prepare-agent/SKILL.md)** — Prime a new session: loads karpathy-guidelines, has an Opus subagent explore the repo, then gives a briefing, or a detailed implementation plan when you name a task. Run it with `/prepare-agent`.
+- **[post-development](./skills/engineering/post-development/SKILL.md)** — Post-development check that takes finished work to a pass before it is merged or its ticket closed. Checks requirements and tests, gets independent reviews, verifies and fixes each real finding, repeats until Pass, then opens a PR. Also audits agent-facing text. Use for "is it ready?", "are all requirements met?", or a pre-merge check.
 
 ### Productivity
 

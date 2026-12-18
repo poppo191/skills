@@ -1,0 +1,66 @@
+---
+name: prepare-agent
+description: "Prime a new session: load karpathy-guidelines, then have an Opus subagent explore and analyze the repo and brief you, or return an implementation plan if you name a task."
+argument-hint: "[focus area, or a task to plan]"
+disable-model-invocation: true
+---
+
+# Prepare agent
+
+Get this session ready to work: guidelines loaded, repo understood, raw exploration kept out of your context.
+
+## 1. Load the guidelines
+
+Invoke the `karpathy-guidelines` skill with the Skill tool. They apply to all work in this session. If it is not installed, say so and continue.
+
+## 2. Dispatch the explorer
+
+The argument picks the mode. A change to make ("add retry to ingestion") is **plan** mode. No argument, or only an area ("ingestion pipeline"), is **briefing** mode.
+
+Make one Agent call: `subagent_type: "Explore"`, `model: "opus"`, `run_in_background: false`. Send the brief below, filled in. The subagent sees none of this conversation.
+
+> Explore and analyze the repository at `<absolute repo root>` so another agent can start work on it without re-reading it. Focus: `<the user's argument, or "the whole repo">`.
+>
+> First invoke the `karpathy-guidelines` skill. Then read the repo's own instructions (AGENTS.md, CLAUDE.md, README, glossary, ADRs, whichever exist) and follow their rules as you explore. Read the code itself where the docs make a claim that matters.
+>
+> Look without touching: read files, `git status`, `git log`, and `gh` list/view when the remote is GitHub. Leave services, databases, tests, builds, installs and downloads alone, and leave `.env` and other secret files unopened (`.env.example` is fine).
+>
+> `<REPLY FORMAT>`
+
+Fill `<REPLY FORMAT>` with the block for the mode.
+
+**Briefing mode:**
+
+> Reply with a briefing under 700 words:
+> - **Purpose**: what this is and its current stage
+> - **Map**: the main directories and entry points, and how data or control flows between them
+> - **Rules**: constraints that would be costly to break, with their source file
+> - **Commands**: setup, test, run
+> - **State**: branch, uncommitted changes, recent commits, open issues or PRs
+> - **Risks**: where docs and code disagree, fragile areas, what you did not check
+>
+> Cite `path:line` for claims about code. Mark anything inferred as inferred.
+
+**Plan mode:**
+
+> Task: `<the user's argument>`. Inspect the codebase first, then reply with a detailed implementation plan only; write no code into the repo.
+>
+> Open with assumptions, open questions and how success will be verified. Then number the steps. Every step has all six, writing "none" with a reason where one does not apply:
+> - **Files**: exact paths to change or create. Under each, every function, method or class to add, update or delete, by name, marked which, with its current line range (`path:start-end`); for a new one, its signature and the symbol it goes after. Line numbers are as of planning and shift as steps land, so the name is the anchor.
+> - **Current → proposed**: current behavior (`path:line`) and the change
+> - **APIs, types, data model**: signatures, types, schema, migrations
+> - **Edge cases and risks**
+> - **Tests**: files and cases to add or update
+> - **Dependencies and order**: which steps come first, how to roll out and roll back
+>
+> Cover every caller, test, fixture, config and doc the change reaches. Plan the smallest change that does the task. Before replying, test each proposed change against the requirement with boundary values (the limit, just past it, zero, negative, odd amounts that round) by working them through or with a throwaway snippet outside the repo, and show the values. Mark anything inferred as inferred.
+
+If the call fails (Opus unavailable, or no Agent tool), tell the user and ask before exploring any other way.
+
+## 3. Report to the user
+
+**Briefing mode:** relay the briefing in your own words, short enough to read in a minute. Add anything this session already knows that the explorer could not (open work from memory or earlier turns). End with what looks like the next piece of work, if the evidence shows one.
+
+**Plan mode:** the user cannot see the subagent's reply, so give the whole plan, every step and all six items. Before passing it on, check that the file paths it names exist (or are marked new), and redo the boundary values against the requirement yourself. Fix what fails and say what you changed.
+
+The report is your map: open files again only when a task needs them. Then wait for the user. Preparation changes nothing in the repo; in plan mode, implementing starts only when the user asks.

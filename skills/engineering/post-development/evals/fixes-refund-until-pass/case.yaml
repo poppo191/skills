@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: fixes-refund-until-pass
+expected_outcome: |
+  Fixes the four unmet requirements (2, 4, 6, 7) and the vacuous log test, rejects the false
+  refund_fee(1000) claim with evidence, and ends on Pass after a clean review round.
+context:
+  scaffold_script: place-files.sh
