@@ -289,7 +289,7 @@ def build(base, rnd, P, requirements, risky=False):
     big = lines >= SMALL or files >= MANY_FILES
     return {"round": rnd, "changed_lines": lines, "changed_files": files, "big": big,
             "effort": effort_for(big, risky),
-            "model": "opus" if rnd == 1 else "sonnet", "reviews": out}
+            "model": "opus", "reviews": out}
 
 
 def selftest():
@@ -322,7 +322,7 @@ def selftest():
         assert [r["review"] for r in r2["reviews"]] == ["recheck"] and r2["changed_lines"] == 2, r2
         text = Path(r2["reviews"][0]["packet"]).read_text()
         assert "-x = 1" in text and "+x = 2" in text and "Re-check the fixes" in text
-        assert r2["model"] == "sonnet" and r1["model"] == "opus", "rechecks run on the smaller model"
+        assert r2["model"] == "opus" and r1["model"] == "opus", "every reviewer runs on opus"
         Path("b.py").write_text("y = 1\n" * SMALL)
         r3 = build("main", 3, P, req)
         assert [r["review"] for r in r3["reviews"]] == ["recheck"], "later rounds are one recheck, however big the fix"
