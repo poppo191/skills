@@ -1,6 +1,6 @@
 ---
-name: qwenchance
-description: Keeps a long Claude Code task on-track — breaks out of looping/circular thinking, watches the context budget, bounds internal reasoning, and triggers a clean handoff before the window fills. Use when the model is repeating steps, re-reading the same files, second-guessing in circles, stuck or spinning, or running a long multi-step task at risk of exhausting context. Also use when the user says it is "looping", "going in circles", "stuck", "repeating itself", or asks for a handoff before running out of context.
+name: loop-guard
+description: Keeps a long agentic coding session on-track — breaks out of looping/circular thinking, watches the context budget, bounds internal reasoning, and triggers a clean handoff before the window fills. Use when the model is repeating steps, re-reading the same files, second-guessing in circles, stuck or spinning, or running a long multi-step task at risk of exhausting context. Also use when the user says it is "looping", "going in circles", "stuck", "repeating itself", or asks for a handoff before running out of context.
 ---
 
 # Staying on Track
@@ -51,7 +51,7 @@ Cap reasoning at **~1000 words per step**. Past that, you're deliberating instea
 
 ## 3. Context budget — count signals, don't estimate
 
-**Authoritative:** A `<system-reminder>` about low context / approaching auto-compaction. → **Hand off now** (section 4). Don't start new work.
+**Authoritative:** Any runtime warning or system notice that context is low or auto-compaction is approaching (the exact format varies by client/provider). → **Hand off now** (section 4). Don't start new work.
 
 **Otherwise, count how many of these are true right now:**
 
@@ -74,5 +74,5 @@ Before any **expensive** step (large read, new subtask, long generation), ask: *
 When context is tight or the user asks:
 
 1. **Land durable artifacts first** — save the file, commit, write the result. Nothing lost.
-2. **Invoke the `handoff` skill** to compact the conversation. Don't hand-write the handoff.
-3. Tell the user plainly: "Context is getting tight — handing off now; start a fresh session (`/clear`)."
+2. **Hand off** using whatever your client provides: a `handoff`/compaction skill or command (e.g. `/compact`) if one exists. If none does, write a concise handoff summary — goal, current state, files touched, next steps — and save it in the conversation or to a durable file. Don't try to hand-write a provider-specific summary format.
+3. Tell the user plainly: "Context is getting tight — handing off now; start a fresh session." (e.g. `/clear`, new chat, or reset context, depending on the client.)

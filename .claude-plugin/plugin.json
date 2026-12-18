@@ -2,12 +2,10 @@
   "name": "pop-skills",
   "skills": [
     "./skills/engineering/debug-mantra",
-    "./skills/engineering/post-mortem",
     "./skills/engineering/scrutinize",
-    "./skills/engineering/qwen-agent",
     "./skills/engineering/prepare-agent",
     "./skills/engineering/post-development",
     "./skills/productivity/management-talk",
-    "./skills/productivity/qwenchance"
+    "./skills/productivity/loop-guard"
   ]
 }
