@@ -5,6 +5,7 @@
     "./skills/engineering/scrutinize",
     "./skills/engineering/prepare-agent",
     "./skills/engineering/post-development",
-    "./skills/productivity/management-talk"
+    "./skills/productivity/management-talk",
+    "./skills/productivity/loop-guard"
   ]
 }

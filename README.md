@@ -49,6 +49,7 @@ List every `SKILL.md` in the repo:
 ### Productivity
 
 - **[management-talk](./skills/productivity/management-talk/SKILL.md)** — Rewrite engineer-to-engineer content for engineering-org leadership and shape it for the channel it's going to (JIRA, Slack, async standup, email, meeting talking-points).
+- **[loop-guard](./skills/productivity/loop-guard/SKILL.md)** — Keeps a long agentic coding session on-track — breaks loops, bounds internal reasoning, watches the context budget, and triggers a clean handoff before the window fills.
 
 ### Misc
 
