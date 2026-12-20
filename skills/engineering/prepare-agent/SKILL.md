@@ -38,6 +38,7 @@ Fill `<REPLY FORMAT>` with the block for the mode.
 > - **Commands**: setup, test, run
 > - **State**: branch, uncommitted changes, recent commits, open issues or PRs
 > - **Risks**: where docs and code disagree, fragile areas, what you did not check
+> - **Refactoring**: classes, functions or layers worth dropping, merging or simplifying, and slow paths worth speeding up, each with its evidence (`path:line`) and the gain
 >
 > Cite `path:line` for claims about code. Mark anything inferred as inferred.
 
@@ -53,7 +54,7 @@ Fill `<REPLY FORMAT>` with the block for the mode.
 > - **Tests**: files and cases to add or update
 > - **Dependencies and order**: which steps come first, how to roll out and roll back
 >
-> Cover every caller, test, fixture, config and doc the change reaches. Plan the smallest change that does the task. Before replying, test each proposed change against the requirement with boundary values (the limit, just past it, zero, negative, odd amounts that round) by working them through or with a throwaway snippet outside the repo, and show the values. Mark anything inferred as inferred.
+> Cover every caller, test, fixture, config and doc the change reaches. Plan the smallest change that does the task. Then look for refactoring in the code the task touches: classes, functions or layers to drop, merge or simplify, and slow paths to speed up. Add each one worth doing as its own step marked **refactor (optional)**, with its evidence (`path:line`), the gain, and the existing tests that must pass unchanged before and after, since it changes structure, not behaviour. Put it before the task steps that build on it. List refactoring outside that code, or too big for this task, under **Follow-up** at the end, not as steps. Before replying, test each proposed change against the requirement with boundary values (the limit, just past it, zero, negative, odd amounts that round) by working them through or with a throwaway snippet outside the repo, and show the values. Mark anything inferred as inferred.
 
 If the call fails (Opus unavailable, or no Agent tool), tell the user and ask before exploring any other way.
 
