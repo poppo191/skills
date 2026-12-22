@@ -23,7 +23,7 @@ Make one Agent call: `subagent_type: "Explore"`, `model: "opus"`, `run_in_backgr
 >
 > First invoke the `karpathy-guidelines` skill. Then read the repo's own instructions (AGENTS.md, CLAUDE.md, README, glossary, ADRs, whichever exist) and follow their rules as you explore. Read the code itself where the docs make a claim that matters.
 >
-> Look without touching: read files, `git status`, `git log`, and `gh` list/view when the remote is GitHub. Leave services, databases, tests, builds, installs and downloads alone, and leave `.env` and other secret files unopened (`.env.example` is fine).
+> Look without touching: read files, `git status`, `git log`, and `gh` list/view when the remote is GitHub. Leave services, databases, tests, builds, installs and downloads alone (a throwaway prototype in a temp folder outside the repo is fine), and leave `.env` and other secret files unopened (`.env.example` is fine).
 >
 > `<REPLY FORMAT>`
 
@@ -36,8 +36,8 @@ Fill `<REPLY FORMAT>` with the block for the mode.
 > - **Map**: the main directories and entry points, and how data or control flows between them
 > - **Rules**: constraints that would be costly to break, with their source file
 > - **Commands**: setup, test, run
-> - **State**: branch, uncommitted changes, recent commits, open issues or PRs
-> - **Risks**: where docs and code disagree, fragile areas, what you did not check
+> - **State**: branch, uncommitted changes, recent commits, open issues or PRs. If work is in flight (`wip:` commits, a dirty tree, a resume note at `git rev-parse --git-path resume.md` whose State branch is the current one and whose last commit is in its history), treat it as authoritative: say what is done against its plan and name the resume point, without redoing it
+> - **Risks**: where docs and code disagree, fragile areas and why they are that way, from the commits that shaped them (`git log -p`, `git blame`), what you did not check
 > - **Refactoring**: classes, functions or layers worth dropping, merging or simplifying, and slow paths worth speeding up, each with its evidence (`path:line`) and the gain
 >
 > Cite `path:line` for claims about code. Mark anything inferred as inferred.
@@ -46,7 +46,7 @@ Fill `<REPLY FORMAT>` with the block for the mode.
 
 > Task: `<the user's argument>`. Inspect the codebase first, then reply with a detailed implementation plan only; write no code into the repo.
 >
-> Open with assumptions and how success will be verified. Leave no open questions: settle each with the best solution and list it as an assumption with its reason. Where the code and docs don't settle it and you don't know the best solution, research it before deciding: search the web for official docs, papers and established practice, and cite what you used. Search in general terms, never sending the repo's code, names or other private details. Then number the steps. Every step has all six, writing "none" with a reason where one does not apply:
+> Open with the goal in one sentence and the smallest change that meets it, then assumptions and how success will be verified. Leave no open questions: settle each with the best solution and list it as an assumption with its reason. Settle a design fork that running something could decide with a throwaway prototype in a temp folder outside the repo, installing nothing, and cite what it showed. Where neither the code, the docs nor a prototype settles it and you don't know the best solution, research it before deciding: search the web for official docs, papers and established practice, and cite what you used. Search in general terms, never sending the repo's code, names or other private details. Before the steps, name the data shape the change works on (types, records, states). Then number the steps. Every step has all six, writing "none" with a reason where one does not apply:
 > - **Files**: exact paths to change or create. Under each, every function, method or class to add, update or delete, by name, marked which, with its current line range (`path:start-end`); for a new one, its signature and the symbol it goes after. Line numbers are as of planning and shift as steps land, so the name is the anchor.
 > - **Current → proposed**: current behavior (`path:line`) and the change
 > - **APIs, types, data model**: signatures, types, schema, migrations
@@ -54,14 +54,14 @@ Fill `<REPLY FORMAT>` with the block for the mode.
 > - **Tests**: files and cases to add or update
 > - **Dependencies and order**: which steps come first, how to roll out and roll back
 >
-> Cover every caller, test, fixture, config and doc the change reaches. Plan the smallest change that does the task. Then look for refactoring in the code the task touches: classes, functions or layers to drop, merge or simplify, and slow paths to speed up. Add each one worth doing as its own step marked **refactor (optional)**, with its evidence (`path:line`), the gain, and the existing tests that must pass unchanged before and after, since it changes structure, not behaviour. Put it before the task steps that build on it. List refactoring outside that code, or too big for this task, under **Follow-up** at the end, not as steps. Before replying, test each proposed change against the requirement with boundary values (the limit, just past it, zero, negative, odd amounts that round) by working them through or with a throwaway snippet outside the repo, and show the values. Mark anything inferred as inferred.
+> Cover every caller, test, fixture, config and doc the change reaches. Plan the smallest change that does the task. Then look for refactoring in the code the task touches: classes, functions or layers to drop, merge or simplify, and slow paths to speed up. Add each one worth doing as its own step marked **refactor (optional)**, with its evidence (`path:line`), the gain, and the existing tests that must pass unchanged before and after, since it changes structure, not behaviour. If no test would catch a behaviour change in that code, its first item is a characterization test pinning current behaviour. Keep a refactor only if it cuts reader load (fewer layers to trace, less state to hold); otherwise drop it. Put it before the task steps that build on it. List refactoring outside that code, or too big for this task, under **Follow-up** at the end, not as steps. Before replying, test each proposed change against the requirement with boundary values (the limit, just past it, zero, negative, odd amounts that round) by working them through or with a throwaway snippet outside the repo, and show the values. Mark anything inferred as inferred.
 
 If the call fails (Opus unavailable, or no Agent tool), tell the user and ask before exploring any other way.
 
 ## 3. Report to the user
 
-**Briefing mode:** relay the briefing in your own words, short enough to read in a minute. Add anything this session already knows that the explorer could not (open work from memory or earlier turns). End with what looks like the next piece of work, if the evidence shows one.
+**Briefing mode:** relay the briefing in your own words, short enough to read in a minute. Add anything this session already knows that the explorer could not (open work from memory or earlier turns). End with the resume point if work is in flight, otherwise what looks like the next piece of work, if the evidence shows one.
 
-**Plan mode:** the user cannot see the subagent's reply, so give the whole plan, every step and all six items. Before passing it on, check that the file paths it names exist (or are marked new), and redo the boundary values against the requirement yourself. Fix what fails and say what you changed. Start the plan with a step 0: "Before building, invoke the `loop-guard` and `tdd` skills with the Skill tool, and build every step test-first. Work on a new branch cut from the base, and after each step's tests pass, commit that step's files by name, in the repo's commit style." End it with a last step: "When every step is built and the tests pass, invoke the `post-development` skill with the Skill tool, without waiting to be asked."
+**Plan mode:** the user cannot see the subagent's reply, so give the whole plan: its opening (goal, smallest change, assumptions, data shape), every step and all six items. Before passing it on, check that the file paths it names exist (or are marked new), and redo the boundary values against the requirement yourself. Fix what fails and say what you changed. Start the plan with a step 0: "Before building, invoke the `loop-guard` and `tdd` skills with the Skill tool, and build every step test-first. Work on a new branch cut from the base, and after each step's tests pass, commit that step's files by name, in the repo's commit style." End it with a last step: "When every step is built and the tests pass, invoke the `post-development` skill with the Skill tool, without waiting to be asked."
 
 The report is your map: open files again only when a task needs them. Then wait for the user. Preparation changes nothing in the repo; in plan mode, implementing starts only when the user asks.

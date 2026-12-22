@@ -44,7 +44,9 @@ TEST_DEF = re.compile(r"\b(def|func|fn)\s+test|\b(it|test|describe)\s*\(|@Test\b
 
 FOCUS = {
     "requirements": "requirements missed or built wrongly, and bugs.",
-    "tests": "use cases without a real test, boundaries, errors and unusual states.",
+    "tests": "use cases without a real test, boundaries, errors and unusual states, and tests that would "
+             "pass if the behaviour broke (expected value taken from the code under test) or fail if only "
+             "the internals changed.",
     "safety": "security, data loss, broken project rules, problems silenced instead of fixed "
               "(ignore comments, skipped tests, swallowed errors), and needless complexity.",
     "architecture": "whether the change fits the architecture this repo already uses, judged from its "
@@ -312,6 +314,7 @@ def selftest():
         assert r1["big"] is False and r1["changed_files"] == 1, r1
         text = Path(r1["reviews"][0]["packet"]).read_text()
         assert "+x = 1" in text and "1. do it" in text and "- tests:" in text and "AGENTS.md" in text
+        assert "code under test" in text and "only the internals" in text, "the tests focus names vacuous and pinned tests"
         assert "a.py" not in git("ls-files"), "the real index was touched"
         assert "w.py" not in text and r1["changed_files"] == 1, "a subagent worktree must stay out of the review"
         Path(".git/info/exclude").write_text(".claude/worktrees/\n")  # git add rejects naming an ignored folder
