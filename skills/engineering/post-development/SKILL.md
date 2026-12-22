@@ -33,7 +33,7 @@ For lint and ignore patterns, **every file this change touches must be fully cle
 - **Base:** the branch this work started from. If the work has its own branch, that's the one it was cut from; otherwise it's the branch checked out now. A base the user names wins. If you can't tell, ask.
 - **Change:** default to everything since the work left its base, uncommitted and untracked files included. On the base itself, default to the uncommitted work.
 - **Requirements:** whatever this work was based on. Collect every source that exists, not just the first:
-  1. **The plan:** the one agreed in this conversation, a plan or handoff file, or the open work state.
+  1. **The plan:** the one agreed in this conversation, a plan or handoff file (such as a `loop-guard` resume note, whose path its `wip:` commit names), or the open work state.
   2. **The GitHub issue** (or Jira, or whichever tracker the repo uses): its body, acceptance criteria and comments, plus its parent and the issues it depends on. Find it from the user's words, the plan, the branch or the commits.
   3. **Other documents the work names:** specs, proposals, decision records, the PR description.
   4. **What the user asked for or corrected** along the way.
@@ -50,7 +50,7 @@ Build one table, with a row for every requirement and for every use case it impl
 |---|---|---|---|---|---|
 
 - **Met?** `yes`, `no`, or `can't tell`, with the `file:line` that does it. Trace the real path from its entry point: code nothing calls is `no`.
-- **Tested?** `yes`, `weak` or `no`, with the test's `file:line`. Ask of each test: *if this behaviour broke, would it fail?* A test that mocks out the behaviour, asserts nothing specific, or is skipped in this run is `weak`. Line coverage shows that code ran, not that it was checked, so it can't earn a `yes`.
+- **Tested?** `yes`, `weak` or `no`, with the test's `file:line`. Ask of each test: *if this behaviour broke, would it fail?* and *if only the internals changed, every observable result the same, would it still pass?* A test that mocks out the behaviour, asserts nothing specific, takes its expected value from the code under test, fails the second question (it is pinned to the implementation), or is skipped in this run is `weak`. Line coverage shows that code ran, not that it was checked, so it can't earn a `yes`.
 
 Run the **fast suite**, the test suite with opt-in tests off (in a repo without them, the whole suite), and record passed, failed and skipped counts. The **full suite**, with opt-in tests such as database tests switched on, runs once, at the end (step 6); until then a test skipped only because it is opt-in doesn't make its row `weak`. Run lint over the whole repo, and search the touched files for ignore patterns. In text for agents that this change adds or edits, find each rule a test, lint or type could enforce instead, and each line that only restates the code. Every such line, failure, skip, lint defect and ignore pattern Pass doesn't allow is a finding. Then prove the `yes` answers that matter most (money, data, security, the main path): in a copy of the repo outside the working tree (never `git stash`, `reset` or `checkout` the user's work), break that behaviour on purpose and run its tests. If they still pass, the row is `weak`.
 
