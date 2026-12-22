@@ -14,7 +14,7 @@ List every file with its size in bytes, and sort every claim in it:
 | **Enforceable** by a machine | Becomes a lint, type, compiler check or test; then delete the prose. |
 | **Judgment** no machine can make | Candidate to keep, if concise. The ablation decides. |
 | **Guardrail** against lasting harm: lost data, leaked secrets, real money, spoiled evidence | Leaves only when a check enforces it. A few runs can't show a rare disaster, so the ablation never decides these. |
-| **Record:** decisions, reports, evidence, anything code pins by hash | Keep unchanged. It costs nothing until opened. Take out any instruction that makes agents open it needlessly. |
+| **Record:** decisions, reports, evidence, `docs/lessons/` and the line pointing to it, anything code pins by hash | Keep unchanged. It costs nothing until opened. Take out any instruction that makes agents open it needlessly. |
 
 Keep the table in a file outside the repo. Done when every tracked text file has a size and every claim a class.
 
