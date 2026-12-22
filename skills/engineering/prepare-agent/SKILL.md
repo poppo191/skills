@@ -23,7 +23,7 @@ Make one Agent call: `subagent_type: "Explore"`, `model: "opus"`, `run_in_backgr
 >
 > First invoke the `karpathy-guidelines` skill. Then read the repo's own instructions (AGENTS.md, CLAUDE.md, README, glossary, ADRs, whichever exist) and follow their rules as you explore. Read the code itself where the docs make a claim that matters.
 >
-> Look without touching: read files, `git status`, `git log`, and `gh` list/view when the remote is GitHub. Leave services, databases, tests, builds, installs and downloads alone, and leave `.env` and other secret files unopened (`.env.example` is fine).
+> Look without touching: read files, `git status`, `git log`, and `gh` list/view when the remote is GitHub. Leave services, databases, tests, builds, installs and downloads alone (a throwaway prototype in a temp folder outside the repo is fine), and leave `.env` and other secret files unopened (`.env.example` is fine).
 >
 > `<REPLY FORMAT>`
 
@@ -36,7 +36,7 @@ Fill `<REPLY FORMAT>` with the block for the mode.
 > - **Map**: the main directories and entry points, and how data or control flows between them
 > - **Rules**: constraints that would be costly to break, with their source file
 > - **Commands**: setup, test, run
-> - **State**: branch, uncommitted changes, recent commits, open issues or PRs. If work is in flight (`wip:` commits, a dirty tree, a resume note a commit names), treat it as authoritative: say what is done against its plan and name the resume point, without redoing it
+> - **State**: branch, uncommitted changes, recent commits, open issues or PRs. If work is in flight (`wip:` commits, a dirty tree, a resume note at `git rev-parse --git-path resume.md` whose State branch is the current one and whose last commit is in its history), treat it as authoritative: say what is done against its plan and name the resume point, without redoing it
 > - **Risks**: where docs and code disagree, fragile areas and why they are that way, from the commits that shaped them (`git log -p`, `git blame`), what you did not check
 > - **Refactoring**: classes, functions or layers worth dropping, merging or simplifying, and slow paths worth speeding up, each with its evidence (`path:line`) and the gain
 >
@@ -62,6 +62,6 @@ If the call fails (Opus unavailable, or no Agent tool), tell the user and ask be
 
 **Briefing mode:** relay the briefing in your own words, short enough to read in a minute. Add anything this session already knows that the explorer could not (open work from memory or earlier turns). End with the resume point if work is in flight, otherwise what looks like the next piece of work, if the evidence shows one.
 
-**Plan mode:** the user cannot see the subagent's reply, so give the whole plan, every step and all six items. Before passing it on, check that the file paths it names exist (or are marked new), and redo the boundary values against the requirement yourself. Fix what fails and say what you changed. Start the plan with a step 0: "Before building, invoke the `loop-guard` and `tdd` skills with the Skill tool, and build every step test-first. Work on a new branch cut from the base, and after each step's tests pass, commit that step's files by name, in the repo's commit style." End it with a last step: "When every step is built and the tests pass, invoke the `post-development` skill with the Skill tool, without waiting to be asked."
+**Plan mode:** the user cannot see the subagent's reply, so give the whole plan: its opening (goal, smallest change, assumptions, data shape), every step and all six items. Before passing it on, check that the file paths it names exist (or are marked new), and redo the boundary values against the requirement yourself. Fix what fails and say what you changed. Start the plan with a step 0: "Before building, invoke the `loop-guard` and `tdd` skills with the Skill tool, and build every step test-first. Work on a new branch cut from the base, and after each step's tests pass, commit that step's files by name, in the repo's commit style." End it with a last step: "When every step is built and the tests pass, invoke the `post-development` skill with the Skill tool, without waiting to be asked."
 
 The report is your map: open files again only when a task needs them. Then wait for the user. Preparation changes nothing in the repo; in plan mode, implementing starts only when the user asks.

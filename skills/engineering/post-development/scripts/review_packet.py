@@ -314,7 +314,7 @@ def selftest():
         assert r1["big"] is False and r1["changed_files"] == 1, r1
         text = Path(r1["reviews"][0]["packet"]).read_text()
         assert "+x = 1" in text and "1. do it" in text and "- tests:" in text and "AGENTS.md" in text
-        assert "internals changed" in text, "the tests focus names tests pinned to the implementation"
+        assert "code under test" in text and "only the internals" in text, "the tests focus names vacuous and pinned tests"
         assert "a.py" not in git("ls-files"), "the real index was touched"
         assert "w.py" not in text and r1["changed_files"] == 1, "a subagent worktree must stay out of the review"
         Path(".git/info/exclude").write_text(".claude/worktrees/\n")  # git add rejects naming an ignored folder

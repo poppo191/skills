@@ -33,7 +33,7 @@ For lint and ignore patterns, **every file this change touches must be fully cle
 - **Base:** the branch this work started from. If the work has its own branch, that's the one it was cut from; otherwise it's the branch checked out now. A base the user names wins. If you can't tell, ask.
 - **Change:** default to everything since the work left its base, uncommitted and untracked files included. On the base itself, default to the uncommitted work.
 - **Requirements:** whatever this work was based on. Collect every source that exists, not just the first:
-  1. **The plan:** the one agreed in this conversation, a plan or handoff file (such as a `loop-guard` resume note, whose path its `wip:` commit names), or the open work state.
+  1. **The plan:** the one agreed in this conversation, a plan or handoff file (such as a `loop-guard` resume note at `git rev-parse --git-path resume.md`, if its State names this branch), or the open work state.
   2. **The GitHub issue** (or Jira, or whichever tracker the repo uses): its body, acceptance criteria and comments, plus its parent and the issues it depends on. Find it from the user's words, the plan, the branch or the commits.
   3. **Other documents the work names:** specs, proposals, decision records, the PR description.
   4. **What the user asked for or corrected** along the way.
@@ -117,7 +117,7 @@ On **Pass** only, and unless the user said not to. This skill is the user's requ
 3. **Check** that `git log origin/<base>..HEAD` and its diff hold only this work. If the base has other unpushed commits, or isn't on the remote, ask.
 4. **Push** the branch and run `gh pr create --base <base>` (or the host's equivalent), with a body from the `pr` skill if there is one. If the branch already has an open pull request, push to that and update its body.
 
-Done when the pull request is open against the base. If it can't be opened, the verdict is still Pass: report the exact error.
+Done when the pull request is open against the base. If it can't be opened, the verdict is still Pass: report the exact error. Either way, then delete this work's resume note at `git rev-parse --git-path resume.md`, if there is one.
 
 ## 8. Start the agent-text audit, if due
 
