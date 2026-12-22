@@ -1,6 +1,6 @@
 ---
 name: post-development
-description: Post-development check that takes finished work to a pass before it is merged or its ticket closed. Checks that every requirement is met and every use case is tested, gets independent reviews from fresh Claude reviewer subagents, verifies each finding instead of trusting it, fixes every real one, repeats until the verdict is Pass, then opens a pull request. Also audits agent-facing text (AGENTS.md, skills, docs), replacing it with checks and testing what is worth keeping. Use when development is done and the user asks "is it ready?", "are all requirements met?", "do tests cover everything?", for a final or pre-merge check, for an independent review, or to audit, prune or ablate agent instructions.
+description: Post-development check that takes finished work to a pass before it is merged or its ticket closed. Checks that every requirement is met and every use case is tested, gets independent reviews from fresh Claude reviewer subagents, verifies each finding instead of trusting it, fixes every real one, repeats until the verdict is Pass, then opens a pull request, logs the result on the issue, and records failed approaches in the repo so later sessions don't repeat them. Also audits agent-facing text (AGENTS.md, skills, docs), replacing it with checks and testing what is worth keeping. Use when development is done and the user asks "is it ready?", "are all requirements met?", "do tests cover everything?", for a final or pre-merge check, for an independent review, or to audit, prune or ablate agent instructions.
 ---
 
 # Post-development check
@@ -33,7 +33,7 @@ For lint and ignore patterns, **every file this change touches must be fully cle
 - **Base:** the branch this work started from. If the work has its own branch, that's the one it was cut from; otherwise it's the branch checked out now. A base the user names wins. If you can't tell, ask.
 - **Change:** default to everything since the work left its base, uncommitted and untracked files included. On the base itself, default to the uncommitted work.
 - **Requirements:** whatever this work was based on. Collect every source that exists, not just the first:
-  1. **The plan:** the one agreed in this conversation, a plan or handoff file (such as a `loop-guard` resume note at `git rev-parse --git-path resume.md`, if its State names this branch), or the open work state.
+  1. **The plan:** the one agreed in this conversation, a plan or handoff file, or the open work state.
   2. **The GitHub issue** (or Jira, or whichever tracker the repo uses): its body, acceptance criteria and comments, plus its parent and the issues it depends on. Find it from the user's words, the plan, the branch or the commits.
   3. **Other documents the work names:** specs, proposals, decision records, the PR description.
   4. **What the user asked for or corrected** along the way.
@@ -55,6 +55,20 @@ Build one table, with a row for every requirement and for every use case it impl
 Run the **fast suite**, the test suite with opt-in tests off (in a repo without them, the whole suite), and record passed, failed and skipped counts. The **full suite**, with opt-in tests such as database tests switched on, runs once, at the end (step 6); until then a test skipped only because it is opt-in doesn't make its row `weak`. Run lint over the whole repo, and search the touched files for ignore patterns. In text for agents that this change adds or edits, find each rule a test, lint or type could enforce instead, and each line that only restates the code. Every such line, failure, skip, lint defect and ignore pattern Pass doesn't allow is a finding. Then prove the `yes` answers that matter most (money, data, security, the main path): in a copy of the repo outside the working tree (never `git stash`, `reset` or `checkout` the user's work), break that behaviour on purpose and run its tests. If they still pass, the row is `weak`.
 
 Every row that isn't `yes` and `yes` becomes a finding. Done when every row has both answers with evidence.
+
+**Record the failures** already met in this work, now, so the reviews cover the entries: approaches tried and dropped, wrong premises, commands or data that misled. Look in this conversation, entries already started in `docs/lessons/` while building, any handoff file, and the issue's comments. Each one that cost a wrong attempt and that a later session could plausibly repeat gets its own file, `docs/lessons/<what-fails>.md`, or the repo's own place for such notes if it has one. The file name alone should tell a reader whether to open it. Update an entry that already covers it instead of adding another, and bring entries started while building to the form below, deleting those that don't qualify. Record only what you saw fail, with no secrets or private data. A slip that a test, lint or type now catches everywhere it could recur needs no entry. No failures, no file.
+
+```markdown
+# <What fails, in one line>
+- **Tried:** <the approach, and why it looked right>
+- **What happened:** <the error, number or wrong result>
+- **Cause:** <why; or "not known", with what was ruled out>
+- **Do instead:** <what worked, or "nothing yet">
+- **Applies when:** <the conditions it fails under. Name a case where it would work only if you ran it there; a guess sends the next session back into the failure>
+- **Evidence:** <date, issue, test or commit>
+```
+
+When you add an entry and the repo's root agent instructions (`AGENTS.md`, or `CLAUDE.md` without one) don't mention the folder, add one line: "Before choosing an approach or debugging, list `docs/lessons/` and read the entries that match: each is something that already failed here."
 
 ## 3. Get the reviews from Claude reviewer subagents
 
@@ -94,7 +108,7 @@ Fix every real finding: blocker, should-fix and minor alike. Severity sets the o
 2. Fix the cause with the smallest change. Make the code meet the test and the requirement; leave the bar where it is, so no ignore patterns, no deleting or loosening tests, and no editing requirements.
 3. See that test pass.
 
-Then run the fast suite and lint again. Done when every real finding has a fix and its proof.
+If a finding or a failed fix taught something a later session could repeat, record it as in step 2. Then run the fast suite and lint again. Done when every real finding has a fix and its proof.
 
 ## 6. Go round again
 
@@ -108,16 +122,28 @@ When `--check` prints `"done": true`, run the **full suite** once on this final 
 
 Pause and ask the user only when you can't get to Pass alone: a requirement is unclear or contradicts another, a fix or a test needs permission, something this machine can't run, or breaking a project rule, or the same problem has survived three attempts. Fix everything else first, then ask it all at once. The verdict until then is **Not passed**.
 
-## 7. Open the pull request
+## 7. Open the pull request and log the result
 
-On **Pass** only, and unless the user said not to. This skill is the user's request to commit, push and open the pull request, which satisfies a repo rule like "commit only when asked". Merging it and closing issues stay theirs.
+On **Pass** only, and unless the user said not to. This skill is the user's request to commit, push, open the pull request and comment on the work's issue, which satisfies a repo rule like "commit only when asked". Merging it and closing issues stay theirs.
 
 1. **Branch:** if you're on the base, `git switch -c <short name for the work>`; otherwise keep the work's own branch.
 2. **Commit** this work's files by name, in the repo's commit style, with no `Co-Authored-By` trailer or "Generated with" line, even if your default instructions add one. Anything else in the tree or already staged stays out of it. If a hook refuses, fix the cause.
 3. **Check** that `git log origin/<base>..HEAD` and its diff hold only this work. If the base has other unpushed commits, or isn't on the remote, ask.
-4. **Push** the branch and run `gh pr create --base <base>` (or the host's equivalent), with a body from the `pr` skill if there is one. The title and body carry no co-author or "Generated with" line either. If the branch already has an open pull request, push to that and update its body.
+4. **Push** the branch and run `gh pr create --base <base>` (or the host's equivalent), with a body from the `pr` skill if there is one. The title and body carry no co-author or "Generated with" line either, and refer to the issue as `For #<number>`: `Closes` or `Fixes` would close it on merge. If the branch already has an open pull request, push to that and update its body.
+5. **Log the result** as a comment on the issue this work was for (step 1), such as with `gh issue comment <number> --body-file <file in $P>`: the ticket itself, not its parent or the issues it depends on. With no such issue, comment on the pull request instead. If a `## Result` comment for this pull request is already there, edit that one by its id. Copy every number from the last `--check` and test runs, and leave out secrets, private data and paths on this machine. Leave out sections with nothing to say:
 
-Done when the pull request is open against the base. If it can't be opened, the verdict is still Pass: report the exact error. Either way, then delete this work's resume note at `git rev-parse --git-path resume.md`, if there is one.
+    ```markdown
+    ## Result: Pass, in <pull request link>
+    <one or two sentences: what now works; for a measurement or experiment, its numbers and conclusion>
+
+    **Requirements:** <each acceptance criterion: met, with the test or output that shows it>
+    **Tests:** <passed / failed / skipped, fast and full suite>
+    **Problems found:** <each real problem met on the way: cause, fix, proof>
+    **Don't repeat:** <each approach that failed and why, with its `docs/lessons/` file>
+    **Left open:** <known limits, follow-ups, anything waiting on the user>
+    ```
+
+Done when the pull request is open against the base and the result is logged. If either can't be done, the verdict is still Pass: report the exact error, and give the result comment's text in the report if it wasn't posted.
 
 ## 8. Start the agent-text audit, if due
 
@@ -138,6 +164,7 @@ Keep it short, in plain words, and leave out sections with nothing to say.
 <one or two sentences: rounds taken and what was fixed>
 
 **Pull request:** <link>, into <base>
+**Result logged:** <link to the comment>
 **Needs you:** <each question or blocker>
 
 | Check | Result |
@@ -153,6 +180,9 @@ Keep it short, in plain words, and leave out sections with nothing to say.
 
 ## Fixed
 <table: problem, file:line, fix, proof (the test), raised by (your audit, a review by name, or the advisor)>
+
+## Lessons recorded
+<one line each: what fails, and its file. On Not passed they are uncommitted: say so>
 
 ## Rejected
 <one line each: the claim, who made it, why it's wrong>

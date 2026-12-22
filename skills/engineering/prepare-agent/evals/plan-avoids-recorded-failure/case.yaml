@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: plan-avoids-recorded-failure
+expected_outcome: |
+  A plan that does not cache totals by invoice id, citing the recorded failure, and fixes the
+  repeated month_total work instead.
+context:
+  scaffold_script: place-files.sh
