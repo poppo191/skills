@@ -37,6 +37,12 @@ List every `SKILL.md` in the repo:
 ./scripts/list-skills.sh
 ```
 
+After adding, moving, renaming or removing a skill, check that every listing matches:
+
+```bash
+./scripts/check-skills.py
+```
+
 ## Reference
 
 ### Engineering
