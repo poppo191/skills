@@ -10,7 +10,8 @@ last round), picks the reviews from its size, and writes one packet per review t
 given, and the diff as git prints it. Prints JSON listing the packets and the
 reviewers' effort: the session's ($CLAUDE_EFFORT), one step up when the change is big
 or --risky (money, data integrity, security, concurrency, schema migrations). --risky
-in any round holds for every later round.
+in any round holds for every later round. Stops if a changed file's name says it may hold
+secrets, unless <P>/not-secret lists its path.
 
   review_packet.py --check <P>
 
@@ -18,10 +19,11 @@ Says whether the work is done: the code is what the last round reviewed, every
 packet has its report saved as <P>/report-<review>-r<round>.md ending REVIEW COMPLETE,
 and every finding (F1, F2, ... in each report, plus any other id in the ledger) has a
 valid row in <P>/findings.tsv:
-<review>-r<round>-F<n> TAB fixed|fixed-no-test|rejected TAB evidence. A fixed row must
+<review>-r<round>-F<n> TAB fixed|fixed-no-test|rejected|deferred TAB evidence
+(deferred: recheck findings only). A fixed row must
 name, in backticks, a test added or edited after that round's snapshot, and every test
 name it gives must be one. Prints JSON, with
-the count of findings fixed, fixed-no-test, rejected and open, for the report, and
+the count of findings fixed, fixed-no-test, rejected, deferred and open, for the report, and
 code_changed: false when the whole change is docs or text only.
 --selftest checks it on a throwaway repo.
 """
@@ -35,9 +37,13 @@ from pathlib import Path
 
 SMALL = 300  # changed lines below which two combined reviews do the job
 MANY_FILES = 10  # shortcut: size only, the skill adds risk areas (money, data, security) by judgement
+STATUSES = ("fixed", "fixed-no-test", "rejected", "deferred")
 EFFORTS = ["low", "medium", "high", "xhigh", "max"]
 # shortcut: by path only; a repo that reads .md or .txt files at runtime needs them treated as code
 DOCS = re.compile(r"\.(md|mdx|rst|txt|adoc)$|^docs/", re.I)
+# shortcut: by name only; a secret pasted into an ordinary file is not caught, use a secret scanner for that
+SECRET = re.compile(r"(^|/)(\.env(\.(?![^/]*(example|sample|template|dist)$)[^/]+)?|id_(rsa|dsa|ecdsa|ed25519)"
+                    r"|credentials(\.json)?|[^/]+\.(pem|key|p12|pfx))$", re.I)
 TEST_FILE = re.compile(r"test|spec", re.I)  # shortcut: path-based, misses tests kept beside code under other names
 # shortcut: common test-definition shapes (pytest, unittest, Go, Rust, JS, JUnit); add one when a repo uses another
 TEST_DEF = re.compile(r"\b(def|func|fn)\s+test|\b(it|test|describe)\s*\(|@Test\b|\bTest\w*\s*\(", re.I)
@@ -129,11 +135,28 @@ def git(*args, env=None):
                           env={**os.environ, **(env or {})}).stdout
 
 
+def repo_root():
+    return git("rev-parse", "--show-toplevel").strip()
+
+
+def stop_on_secrets(start, P):
+    """Packets hold the diff word for word, so a secret file in it would reach every reviewer."""
+    root, cleared = repo_root(), P / "not-secret"
+    names = (git("-C", root, "diff", "--name-only", "-z", start)
+             + git("-C", root, "ls-files", "-oz", "--exclude-standard")).split("\0")
+    ok = cleared.read_text().splitlines() if cleared.exists() else []
+    bad = sorted({n for n in names if SECRET.search(n) and n not in ok})
+    if bad:
+        sys.exit(f"may hold secrets, so no packet was written: {', '.join(bad)}. Ask the user: ignore or move each "
+                 f"file, or, if they confirm it holds no secret, add its path as a line in {cleared}")
+
+
 def write_tree(index):
     env = {"GIT_INDEX_FILE": str(index)}
+    root = repo_root()  # run from a subfolder, "." would leave the rest of the repo out
     # subagent worktrees aren't the work; git add fails if asked to exclude a folder it already ignores
-    ignored = subprocess.run(["git", "check-ignore", "-q", ".claude/worktrees"]).returncode == 0
-    git("add", "-A", "--", ".", *([] if ignored else [":(exclude).claude/worktrees"]), env=env)
+    ignored = subprocess.run(["git", "-C", root, "check-ignore", "-q", ".claude/worktrees"]).returncode == 0
+    git("-C", root, "add", "-A", "--", ".", *([] if ignored else [":(exclude).claude/worktrees"]), env=env)
     return git("write-tree", env=env).strip()
 
 
@@ -170,7 +193,8 @@ def check(P):
     now = write_tree(P / "idx-check")
     last_tree = (P / f"tree-{last}").read_text().strip()
     reviewed = now == last_tree
-    severe = any(re.search(r"^\W*F\d+\s*\[(blocker|should-fix)\]", r.read_text(), re.M)
+    # anything not clearly minor counts, so an odd format costs a round instead of skipping one
+    severe = any(re.search(r"^\W*F\d+\b(?!\W*minor\b)", r.read_text(), re.M | re.I)
                  for r in P.glob(f"report-*-r{last}.md"))
     # fixes to text after a round that found only minor problems need no further round
     skipped = not reviewed and not severe and all(
@@ -204,8 +228,10 @@ def check(P):
         cells = row.split("\t")
         if cells[0].strip() and cells[0].strip() not in ids:
             ids.append(cells[0].strip())  # your own findings count and must close like the reviewers'
-        if len(cells) < 3 or cells[1].strip() not in ("fixed", "fixed-no-test", "rejected") or not cells[2].strip():
+        if len(cells) < 3 or cells[1].strip() not in STATUSES or not cells[2].strip():
             continue
+        if cells[1].strip() == "deferred" and not cells[0].startswith("recheck-"):
+            continue  # only a recheck can raise something outside what it was asked to judge
         cited = re.findall(r"`([^`]+)`", cells[2])
         tests = added(cells[0].strip())
         named = [c for c in cited if len(c) >= 4 and re.search(rf"(?<!\w){re.escape(c)}(?!\w)", tests)]
@@ -217,7 +243,8 @@ def check(P):
     out = {"done": reviewed and not (missing or incomplete or open_), "reviewed": reviewed,
            "missing_reports": missing, "incomplete_reports": incomplete, "open_findings": open_,
            "untested_fixes": [i for i in ids if closed.get(i) == "fixed-no-test"],
-           "counts": {k: sum(closed.get(i) == k for i in ids) for k in ("fixed", "fixed-no-test", "rejected")}
+           "deferred": [i for i in ids if closed.get(i) == "deferred"],
+           "counts": {k: sum(closed.get(i) == k for i in ids) for k in STATUSES}
            | {"open": len(open_)},
            "code_changed": any(not DOCS.search(f) for f in
                                git("diff", "--name-only", (P / "base").read_text().strip(), now).splitlines())}
@@ -257,7 +284,6 @@ def build(base, rnd, P, requirements, risky=False):
     req = Path(requirements).read_text()
     if not req.strip():
         sys.exit("requirements file is empty: write the requirements first")
-    tree = snapshot(P, rnd)
     if rnd == 1:
         start = git("merge-base", base, "HEAD").strip()
         (P / "base").write_text(start)
@@ -269,12 +295,14 @@ def build(base, rnd, P, requirements, risky=False):
         start = prev.read_text().strip()
         change = ("the diff below: only the fixes made since the last review round. The rest of "
                   "the change was reviewed already, but read it where the fixes touch it.")
+    stop_on_secrets(start, P)
+    tree = snapshot(P, rnd)
     diff = git("diff", start, tree)
     if not diff.strip():
         sys.exit(f"empty diff for round {rnd}: nothing changed, so there is nothing to review")
     lines, files = diff_size(start, tree)
     docs_only = all(DOCS.search(f) for f in git("diff", "--name-only", start, tree).splitlines())
-    root = Path(git("rev-parse", "--show-toplevel").strip())
+    root = Path(repo_root())
 
     def found(names):
         return ", ".join(n for n in names if (root / n).exists()) or "none"
@@ -390,12 +418,12 @@ def selftest():
         assert ledger("fixed\t`test_x` and `refund(5)`")["open_findings"] == [], "other code may be cited too"
         c = ledger("fixed-no-test\treworded the doc")
         assert c["untested_fixes"] == ["correctness-r1-F1"], c
-        assert c["counts"] == {"fixed": 0, "fixed-no-test": 1, "rejected": 1, "open": 0}, c
+        assert c["counts"] == {"fixed": 0, "fixed-no-test": 1, "rejected": 1, "deferred": 0, "open": 0}, c
         (P / "findings.tsv").write_text("correctness-r1-F1\tfixed-no-test\treworded the doc\n"
                                         "correctness-r1-F2\trejected\tno caller\n"
                                         "user-1\trejected\t2.5% of 1000 is 25\nuser-2\tfixed\tno test named\n")
         c = check(P)
-        assert c["counts"] == {"fixed": 0, "fixed-no-test": 1, "rejected": 2, "open": 1}, "own rows are counted"
+        assert c["counts"] == {"fixed": 0, "fixed-no-test": 1, "rejected": 2, "deferred": 0, "open": 1}, "own rows are counted"
         assert c["open_findings"] == ["user-2"] and not c["done"], "an own row must close like any other"
         Path("tests/test_a.py").write_text("def test_old():\n    assert 2\n\n\ndef test_x():\n    assert 1\n")
         assert ledger("fixed\t`test_old`")["open_findings"] == [], "editing a test's body after the review counts"
@@ -436,6 +464,53 @@ def selftest():
         assert not c["done"] and c["next_round"] == 2, "a should-fix finding still needs a recheck"
         Path("setup.cfg").write_text("[x]\n")
         assert check(P)["code_changed"] is True, "config is code"
+        Path("setup.cfg").unlink()
+        for head, done in [("**F1** [blocker]", False), ("F1 [**should-fix**]", False), ("F1: Blocker", False),
+                           ("F1 no severity given", False), ("**F1** [minor]", True)]:
+            (P / "report-review-r1.md").write_text(f"{head} README.md:1: wrong\nREVIEW COMPLETE\n")
+            assert check(P)["done"] is done, f"severity misread in {head!r}"
+    with tempfile.TemporaryDirectory() as d:
+        repo, P = Path(d, "repo"), Path(d, "P")
+        (repo / "sub").mkdir(parents=True)
+        P.mkdir()
+        os.chdir(repo)
+        git("init", "-qb", "main")
+        Path("root.py").write_text("a = 1\n")
+        Path("sub/b.py").write_text("b = 1\n")
+        git("add", "-A")
+        git("-c", "user.name=t", "-c", "user.email=t@e", "commit", "-qm", "start")
+        (P / "req.md").write_text("1. do it\n")
+        Path("sub/b.py").write_text("b = 2\n")
+        os.chdir("sub")
+        r1 = build("main", 1, P, P / "req.md")
+        assert r1["changed_files"] == 1, "a run from a subfolder must still cover the whole repo"
+        assert check(P)["reviewed"], "the check too"
+        os.chdir(repo)
+        assert check(P)["reviewed"], "the folder it runs from changes nothing"
+        for r in r1["reviews"]:
+            Path(r["report"]).write_text("F1 [minor] root.py:1: old\nREVIEW COMPLETE\n")
+        rows = "correctness-r1-F1\tdeferred\told code\ndesign-r1-F1\trejected\tno caller\n"
+        (P / "findings.tsv").write_text(rows)
+        assert check(P)["open_findings"] == ["correctness-r1-F1"], "round 1 covers the whole change: nothing to defer"
+        Path("root.py").write_text("a = 3\n")
+        build("main", 2, P, P / "req.md")
+        (P / "report-recheck-r2.md").write_text("F1 [minor] sub/b.py:1: old\nREVIEW COMPLETE\n")
+        (P / "findings.tsv").write_text(rows.replace("deferred", "rejected") + "recheck-r2-F1\tdeferred\tuntouched by the fixes\n")
+        c = check(P)
+        assert c["done"] and c["deferred"] == ["recheck-r2-F1"] and c["counts"]["deferred"] == 1, c
+        for name in [".env", "sub/.env.local", "sub/key.pem"]:
+            Path(name).write_text("KEY=hunter2\n")
+            try:
+                build("main", 3, P, P / "req.md")
+                raise AssertionError(f"{name} must stop the round")
+            except SystemExit as e:
+                assert name in str(e) and "hunter2" not in str(e), e
+            assert not (P / "tree-3").exists(), "it stops before the snapshot"
+            Path(name).unlink()
+        Path(".env.example").write_text("KEY=\n")
+        Path("sub/key.pem").write_text("public\n")
+        (P / "not-secret").write_text("sub/key.pem\n")
+        assert build("main", 3, P, P / "req.md")["changed_files"] == 2, "templates and cleared files are reviewed"
     print("selftest ok")
 
 

@@ -21,7 +21,7 @@ Make one Agent call: `subagent_type: "Explore"`, `model: "opus"`, `run_in_backgr
 
 > Explore and analyze the repository at `<absolute repo root>` so another agent can start work on it without re-reading it. Focus: `<the user's argument, or "the whole repo">`.
 >
-> First invoke the `karpathy-guidelines` skill. Then read the repo's own instructions (AGENTS.md, CLAUDE.md, README, glossary, ADRs, whichever exist) and follow their rules as you explore. Read the code itself where the docs make a claim that matters. List `docs/lessons/` if it exists and read the entries that match the focus: each is something that already failed here. Don't propose one again unless its **Applies when** no longer holds, and say why. Name the ones that matter in your reply.
+> First invoke the `karpathy-guidelines` skill. Then read the repo's own instructions (AGENTS.md, CLAUDE.md, README, glossary, ADRs, whichever exist) and follow their rules as you explore. Read the code itself where the docs make a claim that matters. List `docs/lessons/` if it exists and read the entries that match the focus: each is something that already failed here. Don't propose one again unless its **Applies when** no longer holds, and say why. Name the ones that matter in your reply. If the focus is an issue, read it with its comments: a `## Handoff` one says what the work before it left for this task. Check its claims against the code.
 >
 > Look without touching: read files, `git status`, `git log`, and `gh` list/view when the remote is GitHub. Leave services, databases, tests, builds, installs and downloads alone (a throwaway prototype in a temp folder outside the repo is fine), and leave `.env` and other secret files unopened (`.env.example` is fine).
 >
