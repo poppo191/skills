@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Links all skills in the repository to ~/.claude/skills, so that
-# they can be used by the local Claude CLI.
+# they can be used by the local Claude CLI, and the agents they bundle to ~/.claude/agents.
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 DEST="$HOME/.claude/skills"
@@ -40,4 +40,16 @@ while IFS= read -r -d '' skill_md; do
 
   ln -sfn "$src" "$target"
   echo "linked $name -> $src"
+
+  for agent in "$src"/agents/*.md; do
+    [ -e "$agent" ] || continue
+    target="$HOME/.claude/agents/$(basename "$agent")"
+    if [ -e "$target" ] && [ ! -L "$target" ] && ! cmp -s "$agent" "$target"; then
+      echo "skipped $target: it differs from $agent" >&2
+      continue
+    fi
+    mkdir -p "$HOME/.claude/agents"
+    ln -sfn "$agent" "$target"
+    echo "linked agent $(basename "$agent" .md) -> $agent"
+  done
 done
