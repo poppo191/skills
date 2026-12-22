@@ -113,9 +113,9 @@ Pause and ask the user only when you can't get to Pass alone: a requirement is u
 On **Pass** only, and unless the user said not to. This skill is the user's request to commit, push and open the pull request, which satisfies a repo rule like "commit only when asked". Merging it and closing issues stay theirs.
 
 1. **Branch:** if you're on the base, `git switch -c <short name for the work>`; otherwise keep the work's own branch.
-2. **Commit** this work's files by name, in the repo's commit style. Anything else in the tree or already staged stays out of it. If a hook refuses, fix the cause.
+2. **Commit** this work's files by name, in the repo's commit style, with no `Co-Authored-By` trailer or "Generated with" line, even if your default instructions add one. Anything else in the tree or already staged stays out of it. If a hook refuses, fix the cause.
 3. **Check** that `git log origin/<base>..HEAD` and its diff hold only this work. If the base has other unpushed commits, or isn't on the remote, ask.
-4. **Push** the branch and run `gh pr create --base <base>` (or the host's equivalent), with a body from the `pr` skill if there is one. If the branch already has an open pull request, push to that and update its body.
+4. **Push** the branch and run `gh pr create --base <base>` (or the host's equivalent), with a body from the `pr` skill if there is one. The title and body carry no co-author or "Generated with" line either. If the branch already has an open pull request, push to that and update its body.
 
 Done when the pull request is open against the base. If it can't be opened, the verdict is still Pass: report the exact error. Either way, then delete this work's resume note at `git rev-parse --git-path resume.md`, if there is one.
 
