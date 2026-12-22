@@ -45,7 +45,6 @@ Once reproducible, find *where* the code breaks and *what stops it from breaking
 
 When a candidate root cause surfaces, scrutinise it **before** testing it.
 
-- Has it failed here before? List `docs/lessons/` if the repo has one and read the entries that match.
 - Does it actually explain the symptom end-to-end? Walk it through.
 - What is the simplest **proof**? What is the cleanest **disproof**?
 - Run the **disproof first**. If the hypothesis survives, it's real. If it dies, you saved yourself from chasing a phantom.

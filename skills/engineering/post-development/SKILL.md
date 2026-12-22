@@ -64,11 +64,11 @@ Every row that isn't `yes` and `yes` becomes a finding. Done when every row has 
 - **What happened:** <the error, number or wrong result>
 - **Cause:** <why; or "not known", with what was ruled out>
 - **Do instead:** <what worked, or "nothing yet">
-- **Applies when:** <the conditions; what change would make it worth trying again>
+- **Applies when:** <the conditions it fails under. Name a case where it would work only if you ran it there; a guess sends the next session back into the failure>
 - **Evidence:** <date, issue, test or commit>
 ```
 
-If the repo's root agent instructions (`AGENTS.md`, or `CLAUDE.md` without one) don't mention the folder, add one line: "Before choosing an approach or debugging, list `docs/lessons/` and read the entries that match: each is something that already failed here."
+When you add an entry and the repo's root agent instructions (`AGENTS.md`, or `CLAUDE.md` without one) don't mention the folder, add one line: "Before choosing an approach or debugging, list `docs/lessons/` and read the entries that match: each is something that already failed here."
 
 ## 3. Get the reviews from Claude reviewer subagents
 
@@ -129,7 +129,7 @@ On **Pass** only, and unless the user said not to. This skill is the user's requ
 1. **Branch:** if you're on the base, `git switch -c <short name for the work>`; otherwise keep the work's own branch.
 2. **Commit** this work's files by name, in the repo's commit style, with no `Co-Authored-By` trailer or "Generated with" line, even if your default instructions add one. Anything else in the tree or already staged stays out of it. If a hook refuses, fix the cause.
 3. **Check** that `git log origin/<base>..HEAD` and its diff hold only this work. If the base has other unpushed commits, or isn't on the remote, ask.
-4. **Push** the branch and run `gh pr create --base <base>` (or the host's equivalent), with a body from the `pr` skill if there is one. The title and body carry no co-author or "Generated with" line either. If the branch already has an open pull request, push to that and update its body.
+4. **Push** the branch and run `gh pr create --base <base>` (or the host's equivalent), with a body from the `pr` skill if there is one. The title and body carry no co-author or "Generated with" line either, and refer to the issue as `For #<number>`: `Closes` or `Fixes` would close it on merge. If the branch already has an open pull request, push to that and update its body.
 5. **Log the result** as a comment on the issue this work was for (step 1), such as with `gh issue comment <number> --body-file <file in $P>`: the ticket itself, not its parent or the issues it depends on. With no such issue, comment on the pull request instead. If a `## Result` comment for this pull request is already there, edit that one by its id. Copy every number from the last `--check` and test runs, and leave out secrets, private data and paths on this machine. Leave out sections with nothing to say:
 
     ```markdown
