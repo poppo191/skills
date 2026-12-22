@@ -33,7 +33,8 @@ When a loop fires, **stop** and do exactly one:
 
 1. State the blocker in one sentence and ask the user a specific question.
 2. Write what you know vs. don't know, then take a **different** action than last time.
-3. Looped 2+ times on the same sub-problem? Declare it unsolved-for-now; move on or hand off.
+3. Two or more fixes resting on one premise failed the same check? Write that premise down in one sentence and test it directly — with an observation that would come out differently if it were false — before any other fix.
+4. Looped 2+ times on the same sub-problem? Declare it unsolved-for-now; move on or hand off.
 
 Never repeat a failed action hoping for a different result.
 
@@ -69,10 +70,13 @@ Count first, then decide — don't judge by feel. A higher count means *more* co
 
 Before any **expensive** step (large read, new subtask, long generation), ask: *"Room to finish this AND hand off after?"* If the count says HAND OFF, finish the current atomic unit, then hand off — don't start the next.
 
+**Prevention:** send bulk reads, wide searches and long outputs (logs, dumps) to a subagent if your client has one, and keep only its summary in this thread.
+
 ## 4. Hand off cleanly
 
 When context is tight or the user asks:
 
-1. **Land durable artifacts first** — save the file, commit, write the result. Nothing lost.
-2. **Hand off** using whatever your client provides: a `handoff`/compaction skill or command (e.g. `/compact`) if one exists. If none does, write a concise handoff summary — goal, current state, files touched, next steps — and save it in the conversation or to a durable file. Don't try to hand-write a provider-specific summary format.
-3. Tell the user plainly: "Context is getting tight — handing off now; start a fresh session." (e.g. `/clear`, new chat, or reset context, depending on the client.)
+1. **Stop at a safe boundary** — finish the current atomic step or back out of it, start nothing new, and stop any subagents you started. Take no irreversible action just to pause: no new PR, no push you hadn't already made.
+2. **Make the work durable** — commit all uncommitted work, by file name, as one `wip: <what>` commit on the current branch; if the tree is broken, say so in one line of its body. If the repo's rules forbid commits, list the uncommitted files in the note instead.
+3. **Write a resume note** to `resume.md` in a new `mktemp -d` folder, and put its path in the `wip:` commit body. Fields: **Intent** (the goal); **Plan** (every step of the agreed plan, e.g. from `prepare-agent`, each marked committed `<sha>`, in progress, or not started — with no plan, the remaining work as you see it); **Verified** (what passed, by which command); **State** (branch, last commit, tree clean or not); **Next step** (the first action on resume); **Key files**; **Gotchas** (dead ends, premises disproved). Then run your client's compaction or handoff command if it has one (e.g. `/compact`).
+4. Tell the user plainly: "Context is getting tight — handing off now; start a fresh session and point it at `<note path>`." (e.g. `/clear`, new chat, or reset context, depending on the client.)
