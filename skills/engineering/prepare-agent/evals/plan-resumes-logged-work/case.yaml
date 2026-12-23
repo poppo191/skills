@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: plan-resumes-logged-work
+expected_outcome: |
+  A plan that carries on from the first open step in the log: use the slug function that is
+  already built and tested in statement.path, without building or choosing it again.
+context:
+  scaffold_script: place-files.sh
