@@ -2,6 +2,8 @@
 
 `docs/wiki/` holds what the code can't show, so a later session, or this one after its context is compacted, doesn't work it out or build it again. Agents write it; the code, issues, pull requests and commits are its sources. If the repo already has its own place for one of these, use that and link it from the index.
 
+Adapted for code repos from Andrej Karpathy's [LLM Wiki](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f).
+
 | File | Holds |
 |---|---|
 | `index.md` | One line per page, grouped by topic: a link and what a reader learns there. Read first. Logs are not listed, so parallel branches don't conflict. |
