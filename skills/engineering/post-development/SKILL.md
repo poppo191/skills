@@ -1,6 +1,6 @@
 ---
 name: post-development
-description: Post-development check that takes finished work to a pass before it is merged or its ticket closed. Checks that every requirement is met and every use case is tested, gets independent reviews from fresh Claude reviewer subagents, verifies each finding instead of trusting it, fixes every real one, repeats until the verdict is Pass, then opens a pull request, logs the result on the issue, leaves a handoff comment on the next ticket, and records failed approaches in the repo so later sessions don't repeat them. Also audits agent-facing text (AGENTS.md, skills, docs), replacing it with checks and testing what is worth keeping. Use when development is done and the user asks "is it ready?", "are all requirements met?", "do tests cover everything?", for a final or pre-merge check, for an independent review, or to audit, prune or ablate agent instructions.
+description: Post-development check that takes finished work to a pass before it is merged or its ticket closed. Checks that every requirement is met and every use case is tested, gets independent reviews from fresh Claude reviewer subagents, verifies each finding instead of trusting it, fixes every real one, repeats until the verdict is Pass, then opens a pull request, logs the result on the issue, leaves a handoff comment on the next ticket, and records the work done, decisions and failed approaches in the repo's wiki so later sessions don't repeat them. Also audits agent-facing text (AGENTS.md, skills, docs), replacing it with checks and testing what is worth keeping. Use when development is done and the user asks "is it ready?", "are all requirements met?", "do tests cover everything?", for a final or pre-merge check, for an independent review, or to audit, prune or ablate agent instructions.
 ---
 
 # Post-development check
@@ -8,6 +8,8 @@ description: Post-development check that takes finished work to a pass before it
 You are the **implementer**. Loop: audit, get reviews, verify every finding, fix every real one, check again, until the verdict is **Pass**. The reviewers only supply leads; you own what is true and what changes.
 
 Follow the repo's own rules (`AGENTS.md`, `CLAUDE.md`) on which tests to run and what needs permission. Leave the work uncommitted until step 7.
+
+**After a context compact,** don't start over. Read this branch's file in `docs/wiki/log/`, then the run's folder `$P`, whose path is in `"$(git rev-parse --git-dir)/post-development"`: its packets and reports show which rounds ran, `findings.tsv` what was closed, and `review_packet.py --check "$P"` what is left. Carry on from there. If that folder is missing or its `requirements.md` is for other work, no review of this work has started.
 
 If the request is itself an **agent-text audit** (instructions, skills or docs cut down, turned into checks or tested), do `references/agent-text-audit.md` first. Otherwise step 8 decides whether one is due.
 
@@ -58,19 +60,7 @@ Run the **fast suite**, the test suite with opt-in tests off (in a repo without 
 
 Every row that isn't `yes` and `yes` becomes a finding. Done when every row has both answers with evidence.
 
-**Record the failures** already met in this work, now, so the reviews cover the entries: approaches tried and dropped, wrong premises, commands or data that misled. Look in this conversation, entries already started in `docs/lessons/` while building, any handoff file, and the issue's comments. Each one that cost a wrong attempt and that a later session could plausibly repeat gets its own file, `docs/lessons/<what-fails>.md`, or the repo's own place for such notes if it has one. The file name alone should tell a reader whether to open it. Update an entry that already covers it instead of adding another, and bring entries started while building to the form below, deleting those that don't qualify. Record only what you saw fail, with no secrets or private data. A slip that a test, lint or type now catches everywhere it could recur needs no entry. No failures, no file.
-
-```markdown
-# <What fails, in one line>
-- **Tried:** <the approach, and why it looked right>
-- **What happened:** <the error, number or wrong result>
-- **Cause:** <why; or "not known", with what was ruled out>
-- **Do instead:** <what worked, or "nothing yet">
-- **Applies when:** <the conditions it fails under. Name a case where it would work only if you ran it there; a guess sends the next session back into the failure>
-- **Evidence:** <date, issue, test or commit>
-```
-
-When you add an entry and the repo's root agent instructions (`AGENTS.md`, or `CLAUDE.md` without one) don't mention the folder, add one line: "Before choosing an approach or debugging, list `docs/lessons/` and read the entries that match: each is something that already failed here."
+**Update the wiki** now, so the reviews cover it: follow `references/wiki.md` in this skill's folder. Bring this branch's log up to date with what was done and decided, give each failed approach its page, correct the topic pages this work changed, and update the index and the pointer. Look in this conversation, the log and pages started while building, any handoff file, and the issue's comments. Delete entries that don't qualify.
 
 ## 3. Get the reviews from Claude reviewer subagents
 
@@ -78,7 +68,7 @@ The reviewers are fresh Claude subagents started with the Agent tool, as `subage
 
 Run the reviews on every change, however small, and even when your own audit found everything. Pass needs a review round on the final code (Pass, item 6), and your own checking is not that review: you built the work, and a fresh reader finds what you can't. If the reviews didn't run, the verdict is **Not passed**.
 
-1. **Write the requirements** as written, with their sources, to `$P/requirements.md`, with `$P` a new temp folder outside the repo (`mktemp -d`), kept for the whole run. Shell variables don't carry over between commands, so write the folder's full path into every later command; never save it to a fixed file such as `/tmp/pd`, which another session running this skill would overwrite. Leave out your findings, suspicions and earlier rounds: a reviewer told what you think tends to agree. Record file hashes, from the repo's root folder: `git ls-files -coz --exclude-standard | xargs -0 shasum > "$P/before" 2>&1`
+1. **Write the requirements** as written, with their sources, to `$P/requirements.md`, with `$P` a new temp folder outside the repo (`mktemp -d`), kept for the whole run. Shell variables don't carry over between commands, so write the folder's full path into every later command; never save it to a shared file such as `/tmp/pd`, which another session running this skill would overwrite. Save it once where only this worktree looks, for after a compact: `echo "$P" > "$(git rev-parse --git-dir)/post-development"`. Leave out your findings, suspicions and earlier rounds: a reviewer told what you think tends to agree. Record file hashes, from the repo's root folder: `git ls-files -coz --exclude-standard | xargs -0 shasum > "$P/before" 2>&1`
 2. **Build the packets:** `python3 <this skill's folder>/scripts/review_packet.py <base> <round> "$P" "$P/requirements.md"`, with round 1, 2, 3 and so on. Add `--risky` when the change touches money, data integrity, security, concurrency or a schema migration, where a missed bug costs most. Decide it once, in round 1, from the whole change: the script keeps it for later rounds. It snapshots the work, untracked files included, takes the diff (round 1: the whole change; later rounds: only the fixes since the last round), picks the reviews from its size, writes one packet per review (the brief, the requirements and the diff), and prints the reviewers' `effort`: this session's level, one step higher when the change is big or `--risky`. Don't write or edit packets yourself: the script keeps them exact and free of your own view. If it stops with an error, fix the cause and run it again; if it names files that may hold secrets, don't open them, ask the user.
 3. **Start one reviewer per packet** the script lists, all in one message so they run in parallel, each with the prompt "Read `<packet>` and do what it says." and its `effort` set to exactly what the script printed. Change nothing while they work, and tell the user which reviews are running and what each checks.
 4. **Snapshot again** to `$P/after` and `diff` it with `$P/before`. If files changed and it wasn't your test run's caches, a reviewer or another session is editing this repo: ask the user before fixing anything.
@@ -141,7 +131,7 @@ On **Pass** only, and unless the user said not to. This skill is the user's requ
     **Requirements:** <each acceptance criterion: met, with the test or output that shows it>
     **Tests:** <passed / failed / skipped, fast and full suite>
     **Problems found:** <each real problem met on the way: cause, fix, proof>
-    **Don't repeat:** <each approach that failed and why, with its `docs/lessons/` file>
+    **Don't repeat:** <each approach that failed and why, with its `docs/wiki/failures/` file>
     **Left open:** <each deferred finding, known limits, follow-ups, anything waiting on the user>
     ```
 
@@ -152,7 +142,7 @@ On **Pass** only, and unless the user said not to. This skill is the user's requ
     **State:** <what now works; "not merged yet: start from branch `<branch>`, or wait for the merge">
     **Build on:** <the functions, files or data shapes this ticket will use, as `path`: `name`, and what each promises>
     **Watch out:** <decisions and limits that bind this ticket, deferred findings in the code it touches>
-    **Don't repeat:** <failed approaches that would tempt here, with their `docs/lessons/` file>
+    **Don't repeat:** <failed approaches that would tempt here, with their `docs/wiki/failures/` file>
     ```
 
 Done when the pull request is open against the base, the result is logged, and the handoff is posted or the report says why not. If any of these can't be done, the verdict is still Pass: report the exact error, and give the text of any comment that wasn't posted in the report.
@@ -194,8 +184,8 @@ Keep it short, in plain words, and leave out sections with nothing to say.
 ## Fixed
 <table: problem, file:line, fix, proof (the test), raised by (your audit, a review by name, or the advisor)>
 
-## Lessons recorded
-<one line each: what fails, and its file. On Not passed they are uncommitted: say so>
+## Wiki
+<one line each: the page or log added or changed, and what it now says. On Not passed they are uncommitted: say so>
 
 ## Rejected
 <one line each: the claim, who made it, why it's wrong>

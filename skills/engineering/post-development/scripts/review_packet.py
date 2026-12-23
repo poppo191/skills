@@ -53,7 +53,7 @@ FOCUS = {
     "tests": "use cases without a real test, boundaries, errors and unusual states, and tests that would "
              "pass if the behaviour broke (expected value taken from the code under test) or fail if only "
              "the internals changed.",
-    "safety": "security, data loss, broken project rules, an approach docs/lessons records as failed, problems silenced instead of fixed "
+    "safety": "security, data loss, broken project rules, an approach docs/wiki/failures records as failed, problems silenced instead of fixed "
               "(ignore comments, skipped tests, swallowed errors), and needless complexity.",
     "architecture": "whether the change fits the architecture this repo already uses, judged from its "
                     "own layout, architecture docs and decision records, and the code around the change, "
@@ -63,7 +63,7 @@ FOCUS = {
                     "that duplicates a helper or pattern the repo already has.",
 }
 COMBINED = {"correctness": ["requirements", "tests"], "design": ["safety", "architecture"]}
-RULES = ["AGENTS.md", "CLAUDE.md", "GEMINI.md", ".cursorrules", ".github/copilot-instructions.md", "docs/lessons"]
+RULES = ["AGENTS.md", "CLAUDE.md", "GEMINI.md", ".cursorrules", ".github/copilot-instructions.md", "docs/wiki/index.md", "docs/wiki/failures"]
 ARCH = ["ARCHITECTURE.md", "GLOSSARY.md", "CONTEXT.md", "docs/adr", "docs/architecture"]
 
 BRIEF = """Review a finished code change in this repository. You are an independent reviewer:
@@ -330,8 +330,8 @@ def selftest():
         os.chdir(repo)
         git("init", "-qb", "main")
         Path("AGENTS.md").write_text("rules\n")
-        Path("docs/lessons").mkdir(parents=True)
-        Path("docs/lessons/x.md").write_text("x fails\n")
+        Path("docs/wiki/failures").mkdir(parents=True)
+        Path("docs/wiki/failures/x.md").write_text("x fails\n")
         git("add", "-A")
         git("-c", "user.name=t", "-c", "user.email=t@e", "commit", "-qm", "start")
         req = P / "req.md"
@@ -344,7 +344,7 @@ def selftest():
         assert r1["big"] is False and r1["changed_files"] == 1, r1
         text = Path(r1["reviews"][0]["packet"]).read_text()
         assert "+x = 1" in text and "1. do it" in text and "- tests:" in text and "AGENTS.md" in text
-        assert "AGENTS.md, docs/lessons" in text, "reviewers are pointed at recorded failures"
+        assert "AGENTS.md, docs/wiki/failures" in text, "reviewers are pointed at recorded failures"
         assert "code under test" in text and "only the internals" in text, "the tests focus names vacuous and pinned tests"
         assert "a.py" not in git("ls-files"), "the real index was touched"
         assert "w.py" not in text and r1["changed_files"] == 1, "a subagent worktree must stay out of the review"
