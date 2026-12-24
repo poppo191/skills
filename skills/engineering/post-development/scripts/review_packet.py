@@ -192,13 +192,14 @@ def check(P):
     last = rounds[-1]
     now = write_tree(P / "idx-check")
     last_tree = (P / f"tree-{last}").read_text().strip()
-    reviewed = now == last_tree
+    # the result goes in the log after Pass, so edits there never need a round
+    fixes = git("diff", "--name-only", last_tree, now, "--", ":(top)", ":(top,exclude)docs/wiki/log").splitlines()
+    reviewed = not fixes
     # anything not clearly minor counts, so an odd format costs a round instead of skipping one
     severe = any(re.search(r"^\W*F\d+\b(?!\W*minor\b)", r.read_text(), re.M | re.I)
                  for r in P.glob(f"report-*-r{last}.md"))
     # fixes to text after a round that found only minor problems need no further round
-    skipped = not reviewed and not severe and all(
-        DOCS.search(f) for f in git("diff", "--name-only", last_tree, now).splitlines())
+    skipped = not reviewed and not severe and all(DOCS.search(f) for f in fixes)
     reviewed = reviewed or skipped
     since = {}  # round -> test lines changed after that round's snapshot
 
@@ -462,6 +463,12 @@ def selftest():
         (P / "report-review-r1.md").write_text("F1 [should-fix] README.md:1: wrong\nREVIEW COMPLETE\n")
         c = check(P)
         assert not c["done"] and c["next_round"] == 2, "a should-fix finding still needs a recheck"
+        Path("README.md").write_text("x\n")
+        Path("docs/wiki/log").mkdir(parents=True)
+        Path("docs/wiki/log/b.md").write_text("## Result: Pass\n")
+        assert check(P)["done"], "the result is written in the log after Pass and needs no round"
+        Path("README.md").write_text("y\n")
+        assert not check(P)["done"], "other text still does"
         Path("setup.cfg").write_text("[x]\n")
         assert check(P)["code_changed"] is True, "config is code"
         Path("setup.cfg").unlink()

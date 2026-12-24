@@ -9,7 +9,7 @@ Adapted for code repos from Andrej Karpathy's [LLM Wiki](https://gist.github.com
 | `index.md` | One line per page, grouped by topic: a link and what a reader learns there. Read first. Logs are not listed, so parallel branches don't conflict. |
 | `<topic>.md` | Decisions and why, domain facts, how parts connect. Not what the code already says: that goes stale. |
 | `failures/<what-fails>.md` | An approach that failed here. The file name alone tells a reader whether to open it. |
-| `log/<branch>.md` | What was done on one piece of work, `/` in the branch name written as `-`. One file per branch. On the base branch, use the name the work's branch will get. |
+| `log/<branch>.md` | What was done on one piece of work, how it ended, and what it leaves for the next ticket. `/` in the branch name written as `-`. One file per branch. On the base branch, use the name the work's branch will get. |
 
 Everywhere: only what you saw in the code, a source or a run, with that source named. No secrets, private data or paths on this machine. Update the page that covers a subject instead of adding another. When something new contradicts a page, correct the page and give the evidence. Nothing worth a page, no page.
 
@@ -18,13 +18,46 @@ Everywhere: only what you saw in the code, a source or a run, with that source n
 ```markdown
 # <The work, with its issue>
 **Goal:** <one sentence>
+
+**Requirements**
+- **What:** <the requirement, one line each>
+  - **Why:** <the reason its source gives, or "not stated">
+  - **When:** <asked YYYY-MM-DD, or "no date shown", in the issue, plan or user's message; done YYYY-MM-DD, or "open">
+
+**Steps**
 - [x] <step>: <what now exists, as `path`: `name`, and the test that shows it>
 - [ ] <step not done yet>
+
 **Decided:** <each choice a later session might reopen, and why>
 **Searched or measured:** <what was looked up or run and the answer, so nobody repeats it>
 ```
 
-Tick a step in the same commit as its code. Leave out empty lines, review findings and the verdict: reviewers read this file and must judge for themselves.
+Tick a step in the same commit as its code, and date a requirement done when its last step is. When the user adds or changes a requirement, log it before building it; keep one that was dropped, with the date and why. Never guess a reason or a date. Leave out empty lines, review findings and, until Pass, any verdict: reviewers read this file and must judge for themselves.
+
+## Result and handoff
+
+Added to the end of the log, only on Pass and after the last review. Copy every number from the last `--check` and test runs. Leave out sections with nothing to say.
+
+```markdown
+## Result: Pass, <YYYY-MM-DD>
+<one or two sentences: what now works; for a measurement or experiment, its numbers and conclusion>
+
+**Requirements:** <each acceptance criterion: met, with the test or output that shows it>
+**Tests:** <passed / failed / skipped, fast and full suite>
+**Problems found:** <each real problem met on the way: cause, fix, proof>
+**Don't repeat:** <each approach that failed and why, with its `docs/wiki/failures/` file>
+**Left open:** <each deferred finding, known limits, follow-ups, anything waiting on the user>
+
+## Handoff to #<next ticket>
+**State:** <what now works>
+**Build on:** <the functions, files or data shapes that ticket will use, as `path`: `name`, and what each promises>
+**Watch out:** <decisions and limits that bind that ticket, deferred findings in the code it touches>
+**Don't repeat:** <failed approaches that would tempt there, with their `docs/wiki/failures/` file>
+```
+
+The next ticket is the open one that depends on this work or, without one, the next open one in the parent's own order. Read it with its comments, then write only what helps whoever picks it up, who has none of this conversation. Keep the heading's form, with the ticket's own number or key: that is how the next session finds it. If no ticket is clearly next, or nothing here affects it, leave the handoff out; don't create a ticket.
+
+Don't write whether the work is merged, since that goes stale: a log on the base branch is merged, one found only on another branch is not.
 
 ## Failure
 
@@ -42,9 +75,9 @@ One file for each approach that cost a wrong attempt and that a later session co
 
 ## Pointer
 
-The root agent instructions (`AGENTS.md`, or `CLAUDE.md` without one, created if there is neither) need this line, since they are what an agent still has after a compact. Add it if it's missing, in place of any line about `docs/lessons/`:
+The root agent instructions (`AGENTS.md`, or `CLAUDE.md` without one, created if there is neither) need this line, since they are what an agent still has after a compact. Add it if it's missing, in place of any line about `docs/lessons/` or an older wording of this one:
 
-> Before starting work, choosing an approach or debugging, and again after a context compact, read `docs/wiki/index.md`, the pages and `docs/wiki/failures/` entries that match, and this branch's file in `docs/wiki/log/`. Don't redo what it ticks as done; check the code and carry on from the first open step.
+> Before starting work, choosing an approach or debugging, and again after a context compact, read `docs/wiki/index.md`, the pages and `docs/wiki/failures/` entries that match, this branch's file in `docs/wiki/log/`, and any `Handoff to` your ticket in the other logs there. Don't redo what the log ticks as done; check the code and carry on from the first open step. While building, keep that log, without listing it in the index: before the first change, list the steps, and each requirement with **What**, **Why** (only the reason its source gives, else "not stated") and **When** (asked: the date its source shows, else "no date shown"; done: the date, or "open"). In the same commit as the code, tick its step and date each requirement it completes. Note a failed approach in `docs/wiki/failures/` before trying the next.
 
 ## Moving from `docs/lessons/`
 
