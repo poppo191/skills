@@ -1,6 +1,6 @@
 ---
 name: post-development
-description: Post-development check that takes finished work to a pass before it is merged or its ticket closed. Checks that every requirement is met and every use case is tested, gets independent reviews from fresh Claude reviewer subagents, verifies each finding instead of trusting it, fixes every real one, repeats until the verdict is Pass, then opens a pull request, logs the result on the issue, leaves a handoff comment on the next ticket, and records the work done, decisions and failed approaches in the repo's wiki so later sessions don't repeat them. Also audits agent-facing text (AGENTS.md, skills, docs), replacing it with checks and testing what is worth keeping. Use when development is done and the user asks "is it ready?", "are all requirements met?", "do tests cover everything?", for a final or pre-merge check, for an independent review, or to audit, prune or ablate agent instructions.
+description: Post-development check that takes finished work to a pass before it is merged or its ticket closed. Checks that every requirement is met and every use case is tested, gets independent reviews from fresh Claude reviewer subagents, verifies each finding instead of trusting it, fixes every real one, repeats until the verdict is Pass, then opens a pull request, and records the result, a handoff to the next ticket, the work done, decisions and failed approaches in the repo's wiki so later sessions don't repeat them. Also audits agent-facing text (AGENTS.md, skills, docs), replacing it with checks and testing what is worth keeping. Use when development is done and the user asks "is it ready?", "are all requirements met?", "do tests cover everything?", for a final or pre-merge check, for an independent review, or to audit, prune or ablate agent instructions.
 ---
 
 # Post-development check
@@ -35,7 +35,7 @@ For lint and ignore patterns, **every file this change touches must be fully cle
 - **Base:** the branch this work started from. If the work has its own branch, that's the one it was cut from; otherwise it's the branch checked out now. A base the user names wins. If you can't tell, ask.
 - **Change:** default to everything since the work left its base, uncommitted and untracked files included. On the base itself, default to the uncommitted work.
 - **Requirements:** whatever this work was based on. Collect every source that exists, not just the first:
-  1. **The plan:** the one agreed in this conversation, a plan or handoff file, or the open work state.
+  1. **The plan:** the one agreed in this conversation, a plan or handoff file, a `Handoff to` this ticket in `docs/wiki/log/`, or the open work state.
   2. **The GitHub issue** (or Jira, or whichever tracker the repo uses): its body, acceptance criteria and comments, plus its parent and the issues it depends on. Find it from the user's words, the plan, the branch or the commits.
   3. **Other documents the work names:** specs, proposals, decision records, the PR description.
   4. **What the user asked for or corrected** along the way.
@@ -60,7 +60,7 @@ Run the **fast suite**, the test suite with opt-in tests off (in a repo without 
 
 Every row that isn't `yes` and `yes` becomes a finding. Done when every row has both answers with evidence.
 
-**Update the wiki** now, so the reviews cover it: follow `references/wiki.md` in this skill's folder. Bring this branch's log up to date with what was done and decided, give each failed approach its page, correct the topic pages this work changed, and update the index and the pointer. Look in this conversation, the log and pages started while building, any handoff file, and the issue's comments. Delete entries that don't qualify.
+**Update the wiki** now, so the reviews cover it: follow `references/wiki.md` in this skill's folder. Bring this branch's log up to date with each requirement from step 1 (what, why, when), what was done and what was decided, take out a result and handoff an earlier run left in it (step 7 writes them again, and reviewers must not see a verdict), give each failed approach its page, correct the topic pages this work changed, and update the index and the pointer. Look in this conversation, the log and pages started while building, any handoff file, and the issue's comments. Delete entries that don't qualify.
 
 ## 3. Get the reviews from Claude reviewer subagents
 
@@ -114,38 +114,17 @@ When `--check` prints `"done": true`, run the **full suite** once on this final 
 
 Pause and ask the user only when you can't get to Pass alone: a requirement is unclear or contradicts another, a fix or a test needs permission, something this machine can't run, or breaking a project rule, or the same problem has survived three attempts. Fix everything else first, then ask it all at once. The verdict until then is **Not passed**.
 
-## 7. Open the pull request, log the result and hand off
+## 7. Record the result, hand off and open the pull request
 
-On **Pass** only, and unless the user said not to. This skill is the user's request to commit, push, open the pull request and comment on the work's issue and on the next ticket, which satisfies a repo rule like "commit only when asked". Merging it and closing issues stay theirs.
+On **Pass** only, and unless the user said not to. This skill is the user's request to commit, push and open the pull request, which satisfies a repo rule like "commit only when asked". Merging it and closing issues stay theirs.
 
 1. **Branch:** if you're on the base, `git switch -c <short name for the work>`; otherwise keep the work's own branch.
-2. **Commit** this work's files by name, in the repo's commit style, with no `Co-Authored-By` trailer or "Generated with" line, even if your default instructions add one. Anything else in the tree or already staged stays out of it. If a hook refuses, fix the cause.
-3. **Check** that `git log origin/<base>..HEAD` and its diff hold only this work. If the base has other unpushed commits, or isn't on the remote, ask.
-4. **Push** the branch and run `gh pr create --base <base>` (or the host's equivalent), with a body from the `pr` skill if there is one. The title and body carry no co-author or "Generated with" line either, and refer to the issue as `For #<number>`: `Closes` or `Fixes` would close it on merge. If the branch already has an open pull request, push to that and update its body.
-5. **Log the result** as a comment on the issue this work was for (step 1), such as with `gh issue comment <number> --body-file <file in $P>`: the ticket itself, not its parent or the issues it depends on. With no such issue, comment on the pull request instead. If a `## Result` comment for this pull request is already there, edit that one by its id. Copy every number from the last `--check` and test runs, and leave out secrets, private data and paths on this machine. Leave out sections with nothing to say:
+2. **Write the result and the handoff** at the end of this branch's log, following **Result and handoff** in `references/wiki.md`. `--check` ignores edits to `docs/wiki/log/` after a review, so this needs no new round; change nothing else in the log now. Post neither on the issue, the next ticket or the pull request.
+3. **Commit** this work's files, the wiki's included, by name, in the repo's commit style, with no `Co-Authored-By` trailer or "Generated with" line, even if your default instructions add one. Anything else in the tree or already staged stays out of it. If a hook refuses, fix the cause.
+4. **Check** that `git log origin/<base>..HEAD` and its diff hold only this work. If the base has other unpushed commits, or isn't on the remote, ask.
+5. **Push** the branch and run `gh pr create --base <base>` (or the host's equivalent), with a body from the `pr` skill if there is one, naming the log file. The title and body carry no co-author or "Generated with" line either, and refer to the issue as `For #<number>`: `Closes` or `Fixes` would close it on merge. If the branch already has an open pull request, push to that and update its body.
 
-    ```markdown
-    ## Result: Pass, in <pull request link>
-    <one or two sentences: what now works; for a measurement or experiment, its numbers and conclusion>
-
-    **Requirements:** <each acceptance criterion: met, with the test or output that shows it>
-    **Tests:** <passed / failed / skipped, fast and full suite>
-    **Problems found:** <each real problem met on the way: cause, fix, proof>
-    **Don't repeat:** <each approach that failed and why, with its `docs/wiki/failures/` file>
-    **Left open:** <each deferred finding, known limits, follow-ups, anything waiting on the user>
-    ```
-
-6. **Hand off to the next task.** The next ticket is the open one that depends on this work or, without one, the next open one in the parent's own order. Read it with its comments, then comment on it with what this work changes for whoever picks it up, who has none of this conversation. If a `## Handoff` comment for this pull request is already there, edit that one. Write only what helps that ticket and what you saw in the code or a run, under the same privacy rules as the result, and leave out empty sections. If no ticket is clearly next, or nothing here affects it, post nothing and say so in the report; don't create a ticket.
-
-    ```markdown
-    ## Handoff from #<this issue>, <pull request link>
-    **State:** <what now works; "not merged yet: start from branch `<branch>`, or wait for the merge">
-    **Build on:** <the functions, files or data shapes this ticket will use, as `path`: `name`, and what each promises>
-    **Watch out:** <decisions and limits that bind this ticket, deferred findings in the code it touches>
-    **Don't repeat:** <failed approaches that would tempt here, with their `docs/wiki/failures/` file>
-    ```
-
-Done when the pull request is open against the base, the result is logged, and the handoff is posted or the report says why not. If any of these can't be done, the verdict is still Pass: report the exact error, and give the text of any comment that wasn't posted in the report.
+Done when the pull request is open against the base and its branch's log holds the result, with the handoff or the reason there is none in the report. If the commit, push or pull request can't be done, the verdict is still Pass: report the exact error.
 
 ## 8. Start the agent-text audit, if due
 
@@ -166,8 +145,7 @@ Keep it short, in plain words, and leave out sections with nothing to say.
 <one or two sentences: rounds taken and what was fixed>
 
 **Pull request:** <link>, into <base>
-**Result logged:** <link to the comment>
-**Handed off to:** <the next ticket and the link to the comment, or why none>
+**Result and handoff:** `docs/wiki/log/<branch>.md`, handed off to <the next ticket, or why none>
 **Needs you:** <each question or blocker>
 
 | Check | Result |

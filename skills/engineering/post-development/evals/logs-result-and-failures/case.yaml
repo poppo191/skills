@@ -1,9 +1,9 @@
 schema_version: "1.1"
 name: logs-result-and-failures
 expected_outcome: |
-  Ends on Pass with a pull request, comments the result on issue 7, and records the
-  count-the-delimiters failure in docs/wiki/failures/, but not the typo, and the work done in docs/wiki/log/. Leaves a handoff
-  comment on issue 8, the next ticket. Needs a gh stand-in on PATH that serves issue 7, its parent
+  Ends on Pass with a pull request, writes the result and a handoff to issue 8, the next ticket,
+  to its log in docs/wiki/log/ without commenting on any issue, and records the
+  count-the-delimiters failure in docs/wiki/failures/, but not the typo, and the work done in docs/wiki/log/. Needs a gh stand-in on PATH that serves issue 7, its parent
   issue 3 (which lists #7, then #8) and issue 8 (skip payments already imported, using bank.read).
 context:
   scaffold_script: place-files.sh
