@@ -2,7 +2,9 @@
 """Blinded test of how much agent-facing text a repo needs: ablate.py <folder holding plan.json>
 
 Runs every task under conditions A, B and C in sandboxed copies that differ only in that
-text, grades the results blind and applies the prune rule. The first run fixes the plan.
+text, grades the results blind and applies the prune rule. C, the least text, goes first:
+if A and B could not beat its score by min_gain even with full marks, they are not run.
+The first run fixes the plan.
 Safe to run again: it repeats only runs that failed or leaked. --selftest checks the rules.
 
 plan.json:
@@ -30,6 +32,7 @@ from pathlib import Path
 from statistics import mean, median
 
 RUNS = 3
+TOP = 10  # the best score a run can get
 TIMEOUT = 3600
 HOME = Path.home()
 ENV = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "ORCA", "VIRTUAL_ENV", "PYTHONPATH"))}
@@ -106,7 +109,10 @@ def leaks(events, forbidden):
     found = [f"plugin {p['name']}" for p in init.get("plugins", []) if p.get("path") != "builtin"]
     found += [f"MCP {s['name']}" for s in init.get("mcp_servers", [])]
     found += ["hook" for e in events if e.get("subtype") == "hook_response"]
-    calls = [json.dumps(c["input"]) for c in tool_calls(events)]
+    # Claude Code saves a run's own long command output under ~/.claude: reading that back is no leak.
+    own = re.compile(rf"{re.escape(str(HOME / '.claude/projects'))}/[\w.-]+/{re.escape(init['session_id'])}"
+                     r"/tool-results/[\w-]+\.\w+")
+    calls = [own.sub("", json.dumps(c["input"])) for c in tool_calls(events)]
     return found + [f"tried to reach {p}" for p in forbidden if any(str(p) in c for c in calls)]
 
 
@@ -118,6 +124,12 @@ def winner(scores, min_gain):
         if scores[bigger] - scores[best] >= min_gain:
             best = bigger
     return best
+
+
+def decided(medians, min_gain):
+    """The winner, or None while a condition without a median could still win with full marks."""
+    best = winner({n: TOP if m is None else m for n, m in medians.items()}, min_gain)
+    return None if medians[best] is None else best
 
 
 def text_files(plan, commit):
@@ -199,6 +211,7 @@ def one_run(plan, folder, run):
         "probes_passed": round(passed, 2), "judge": verdict, "leaks": leaks(events, run["forbidden"]),
         "opened": opened(text_files(plan, commit), events), "turns": events[-1].get("num_turns"),
         "cost_usd": events[-1].get("total_cost_usd"), "probes": probes}, indent=1))
+    print(f"run {run['id']} finished", flush=True)
 
 
 def scorecard(plan, results):
@@ -217,8 +230,7 @@ def scorecard(plan, results):
             "opened_in_runs": {f: n for f in files if (n := sum(f in r["opened"] for r in runs))},
             "never_opened": {f: sizes[f] for f in files if not any(f in r["opened"] for r in runs)}}
     medians = {n: c["median"] for n, c in card["conditions"].items()}
-    if None not in medians.values():
-        card["winner"] = winner(medians, plan["min_gain"])
+    card["winner"] = decided(medians, plan["min_gain"])
     return card
 
 
@@ -226,23 +238,8 @@ def finished(saved):
     return saved.exists() and not json.loads(saved.read_text())["leaks"]
 
 
-def main(folder):
-    plan_bytes = (folder / "plan.json").read_bytes()
-    plan, lock = json.loads(plan_bytes), folder / "plan.sha256"
-    digest = hashlib.sha256(plan_bytes).hexdigest()
-    if lock.exists() and lock.read_text() != digest:
-        sys.exit("plan.json changed after the test began: start again in a new folder")
-    check_plan(plan)
-    (folder / "runs").mkdir(exist_ok=True)
-    key = folder / "key.json"
-    if not key.exists():
-        preflight(plan)
-        lock.write_text(digest)
-        todo = [(c, t) for c in plan["conditions"] for t in plan["tasks"] for _ in range(RUNS)]
-        random.shuffle(todo)
-        key.write_text(json.dumps([{"id": f"{i:02}-{random.randrange(16**4):04x}", "condition": c, "task": t}
-                                   for i, (c, t) in enumerate(todo)]))
-    runs = [r for r in json.loads(key.read_text()) if not finished(folder / "runs" / f"{r['id']}.json")]
+def run_all(plan, folder, runs):
+    print(f"{len(runs)} runs to do", flush=True)
     parent = Path(tempfile.mkdtemp(prefix="ablate-")).resolve()
     try:
         for r in runs:
@@ -262,8 +259,30 @@ def main(folder):
             list(pool.map(attempt, runs))
     finally:
         shutil.rmtree(parent, ignore_errors=True)
-    results = [json.loads(p.read_text()) for p in sorted((folder / "runs").glob("*.json"))]
-    card = scorecard(plan, results)
+
+
+def main(folder):
+    plan_bytes = (folder / "plan.json").read_bytes()
+    plan, lock = json.loads(plan_bytes), folder / "plan.sha256"
+    digest = hashlib.sha256(plan_bytes).hexdigest()
+    if lock.exists() and lock.read_text() != digest:
+        sys.exit("plan.json changed after the test began: start again in a new folder")
+    check_plan(plan)
+    (folder / "runs").mkdir(exist_ok=True)
+    key = folder / "key.json"
+    if not key.exists():
+        preflight(plan)
+        lock.write_text(digest)
+        todo = [(c, t) for c in plan["conditions"] for t in plan["tasks"] for _ in range(RUNS)]
+        random.shuffle(todo)
+        key.write_text(json.dumps([{"id": f"{i:02}-{random.randrange(16**4):04x}", "condition": c, "task": t}
+                                   for i, (c, t) in enumerate(todo)]))
+    for stage in ("C", "AB"):
+        run_all(plan, folder, [r for r in json.loads(key.read_text()) if r["condition"] in stage
+                               and not finished(folder / "runs" / f"{r['id']}.json")])
+        card = scorecard(plan, [json.loads(p.read_text()) for p in sorted((folder / "runs").glob("*.json"))])
+        if card["winner"] or card["conditions"]["C"]["median"] is None:
+            break  # settled, or C needs a repeat before anyone can tell whether A and B are needed
     (folder / "scorecard.json").write_text(json.dumps(card, indent=1))
     print(json.dumps(card, indent=1))
 
@@ -273,15 +292,26 @@ def selftest():
     assert winner({"A": 9, "B": 9.5, "C": 7.5}, 2) == "B"
     assert winner({"A": 9.5, "B": 8, "C": 7.5}, 2) == "A"
     assert winner({"A": 9.9, "B": 9.5, "C": 7.5}, 2) == "B"
+    assert decided({"A": None, "B": None, "C": 8.1}, 2) == "C"
+    assert decided({"A": None, "B": None, "C": 8}, 2) is None
+    assert decided({"A": 9, "B": 9, "C": None}, 2) is None
+    assert decided({"A": None, "B": 7, "C": 6}, 2) is None
+    assert decided({"A": None, "B": 9, "C": 6}, 2) == "B"
+
     def call(name, **i):
         return {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": name, "input": i}]}}
     files = ["AGENTS.md", "docs/a.md", "x/README.md", "y/README.md", ".claude/skills/zed/SKILL.md"]
     assert opened(files, [call("Bash", command="cd docs && cat a.md")]) == ["docs/a.md"]
     assert opened(files, [call("Read", file_path="/t/x/README.md"), call("Skill", skill="zed")]) == [files[2], files[4]]
     assert opened(files, [call("Read", file_path="/t/docs/data.md")]) == []
-    init = {"type": "system", "subtype": "init", "plugins": [{"name": "p", "path": "builtin"}], "mcp_servers": []}
+    init = {"type": "system", "subtype": "init", "session_id": "s1", "plugins": [{"name": "p", "path": "builtin"}],
+            "mcp_servers": []}
     assert leaks([init, call("Read", file_path="/t/a")], [Path("/repo")]) == []
     assert leaks([init, call("Bash", command="ls /repo/x")], [Path("/repo")]) == ["tried to reach /repo"]
+    private, saved = HOME / ".claude", f"{HOME}/.claude/projects/-t-copy/%s/tool-results/b1.txt"
+    assert leaks([init, call("Bash", command=f"tail -5 {saved % 's1'} | head")], [private]) == []
+    for other in (saved % "s2", saved % "s1" + f" {private}/CLAUDE.md"):
+        assert leaks([init, call("Read", file_path=other)], [private]) == [f"tried to reach {private}"]
     init["plugins"].append({"name": "mem", "path": "/x"})
     assert leaks([init], []) == ["plugin mem"]
     print("ok")
