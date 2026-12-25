@@ -30,20 +30,22 @@ Done when the suite and lint pass and every deleted claim is matched to its chec
 
 ## 3. Ablate
 
+First list the text a result could still delete: judgment text, minus what the user has already decided to keep (look in past audits' pull requests and logs). Guardrails and records are never on the list. If it is empty, or too small to be worth the runs, skip to step 4: no score could change anything. Say so in the report, and finish with plain `done`, not `untested`, or the next Pass starts the audit again. Text that stays whatever the score is goes in all three conditions, so the test measures only what it can decide.
+
 Make a folder `T=$(mktemp -d)` outside the repo. `python3 <this skill's folder>/scripts/ablate.py "$T"` runs the whole test from `$T/plan.json`; the top of that script lists the fields. You supply:
 
-- **One or two real tasks** from this repo's tracker or history, the kind its text is meant to help with. A rebuilt past change must be taken out of every condition's code. The prompt is the request as a user would write it, with no hints from the text.
-- **Rubric and probes** for each. Probes are stress tests kept in `$T/hidden`: normal use, boundaries, errors, and the project rules the text teaches. Check them against a correct solution first.
+- **One or two real tasks** from this repo's tracker or history, the kind its text is meant to help with. A rebuilt past change must be taken out of every condition's code. The prompt is the request as a user would write it, with no hints from the text. Pick work whose tests finish in a minute or two, since every run repeats them several times: time the tests in step 2's suite run (`--durations` in pytest), not in a run of their own.
+- **Rubric and probes** for each. Probes are stress tests kept in `$T/hidden`: normal use, boundaries, errors, and the project rules the text teaches. Check them against a correct solution first. Test behaviour, not wording: a text search also fails correct work that is phrased differently.
 - **Three commits**, made in `git worktree add --detach "$T/tree"` so the user's files stay put, all with the same code (step 2's checks included):
   - **A:** the full instructions, docs and skills as they were before this audit
-  - **B:** only the domain rules that survived step 2
-  - **C:** only the minimal root instructions: no skills, no other docs
+  - **B:** only the domain rules that survived step 2, plus the text that stays anyway
+  - **C:** only the minimal root instructions and the text that stays anyway: no other skills or docs
 - **Setup** that gives each copy its own dependencies. Prove that a copy's tests import the copy's code, not the original repo's.
 - **The prune rule:** `min_gain`, 2 unless the user says otherwise. A larger text set is dropped unless its median beats the smaller one's by that many points out of 10.
 
-Before starting, tell the user how many full agent runs it takes (9 per task). Run it in the background. It fixes the plan on its first run, so a new plan means a new folder. Run it again to repeat what failed, leaked or hit the 40% limit.
+Before starting, tell the user how many full agent runs it takes: 3 per task for C, then 6 more per task only if C scores low enough for A or B to win by `min_gain`. Run it in the background; it prints a line as each run finishes. It fixes the plan on its first run, so a new plan means a new folder. Run it again to repeat what failed, leaked or hit the 40% limit.
 
-Then read a few transcripts in `$T/runs` yourself, across all conditions, for leaks the script can't see. Done when `scorecard.json` names a winner. With no winner, keep the text and report why.
+Then read a few transcripts in `$T/runs` yourself, across every condition that ran, for leaks the script can't see. Done when `scorecard.json` names a winner. With no winner, keep the text and report why.
 
 ## 4. Act on the scorecard
 
@@ -61,8 +63,10 @@ Before: N bytes. After: N bytes. Rules now enforced by checks: N. Prune rule: <a
 |---|---|---|---|---|
 | A: full / B: domain / C: minimal | | | | |
 
+Not run: <A and B, if C's median left them no way to win by the prune rule>
+
 Never opened: <files and bytes; root instructions load by themselves, so being unopened says nothing about them>
 Helped or hurt: <where more text raised or lowered a score, and why, from the transcripts>
 Deleted: <...>. Kept without proof: <guardrails with no check yet>
-Limit: three runs on <N> tasks shows what helps those tasks, not every task.
+Limit: three runs per text set on <N> tasks shows what helps those tasks, not every task.
 ```
