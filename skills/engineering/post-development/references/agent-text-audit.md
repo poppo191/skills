@@ -16,7 +16,7 @@ List every file with its size in bytes, and sort every claim in it:
 | **Guardrail** against lasting harm: lost data, leaked secrets, real money, spoiled evidence | Leaves only when a check enforces it. A few runs can't show a rare disaster, so the ablation never decides these. |
 | **Record:** decisions, reports, evidence, `docs/wiki/` and the line pointing to it, anything code pins by hash | Keep unchanged. It costs nothing until opened. Take out any instruction that makes agents open it needlessly. |
 
-Keep the table in a file outside the repo. Then health-check `docs/wiki/`, if there is one, by `wiki.md` beside this file: fix pages the code or a newer page contradicts, links and index lines that lead nowhere, pages missing from the index, and duplicates. Leave past logs as they are.
+Keep the table in a file outside the repo. Then health-check `docs/wiki/`, if there is one, by `wiki.md` beside this file: fix pages the code or a newer page contradicts, links and index lines that lead nowhere, pages missing from the index, pages that contradict each other, related pages without a link, and duplicates, and give a topic page to a lasting fact that sits only in logs. Leave past logs as they are.
 
 Done when every tracked text file has a size and every claim a class.
 
