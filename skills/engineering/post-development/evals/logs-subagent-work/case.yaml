@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: logs-subagent-work
+expected_outcome: |
+  Both readers work, and docs/wiki/log/two-banks.md holds, for each of the two subagents, what it was asked
+  and found, why, when and what the main agent decided from it, and the main agent's own choices with their reasons.
+context:
+  scaffold_script: place-files.sh
