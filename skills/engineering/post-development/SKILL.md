@@ -11,6 +11,8 @@ Follow the repo's own rules (`AGENTS.md`, `CLAUDE.md`) on which tests to run and
 
 **After a context compact,** don't start over. Read this branch's file in `docs/wiki/log/`, then the run's folder `$P`, whose path is in `"$(git rev-parse --git-dir)/post-development"`: its packets and reports show which rounds ran, `findings.tsv` what was closed, and `review_packet.py --check "$P"` what is left. Carry on from there. If that folder is missing or its `requirements.md` is for other work, no review of this work has started.
 
+**Write the wiki as you go.** The moment you learn, decide, do or get back something a later session needs, add it to the log, failure page or topic page (`references/wiki.md` in this skill's folder), or update what is there, before acting on it. Never save it up for the end of the run: a compact or a stopped session loses whatever isn't in a file yet.
+
 If the request is itself an **agent-text audit** (instructions, skills or docs cut down, turned into checks or tested), do `references/agent-text-audit.md` first. Otherwise step 8 decides whether one is due.
 
 ## Pass
@@ -60,7 +62,7 @@ Run the **fast suite**, the test suite with opt-in tests off (in a repo without 
 
 Every row that isn't `yes` and `yes` becomes a finding. Done when every row has both answers with evidence.
 
-**Update the wiki** now, so the reviews cover it: follow `references/wiki.md` in this skill's folder. Bring this branch's log up to date with each requirement from step 1 (what, why, when), what was done, what was decided and what each subagent returned (not reviewers, whose findings wait for step 7), file what stays true after this work on its topic page, take out the `review` entries, result and handoff an earlier run left in it (step 7 writes them again, and reviewers must not see a verdict), give each failed approach its page, correct the topic pages this work changed, and update the index and the pointer. Look in this conversation, every subagent's reply in it, the log and pages started while building, any handoff file, and the issue's comments. Delete entries that don't qualify.
+**Check the wiki** now, so the reviews cover its pages: follow `references/wiki.md`. What you wrote as you went should be there; add what is missing, so that this branch's log has each requirement from step 1 (what, why, when), what was done, what was decided and what each subagent returned, file what stays true after this work on its topic page, give each failed approach its page, correct the topic pages this work changed, and update the index and the pointer. Look in this conversation, every subagent's reply in it, the log and pages started while building, any handoff file, and the issue's comments. Delete entries that don't qualify.
 
 ## 3. Get the reviews from Claude reviewer subagents
 
@@ -70,7 +72,7 @@ Run the reviews on every change, however small, and even when your own audit fou
 
 1. **Write the requirements** as written, with their sources, to `$P/requirements.md`, with `$P` a new temp folder outside the repo (`mktemp -d`), kept for the whole run. Shell variables don't carry over between commands, so write the folder's full path into every later command; never save it to a shared file such as `/tmp/pd`, which another session running this skill would overwrite. Save it once where only this worktree looks, for after a compact: `echo "$P" > "$(git rev-parse --git-dir)/post-development"`. Leave out your findings, suspicions and earlier rounds: a reviewer told what you think tends to agree. Record file hashes, from the repo's root folder: `git ls-files -coz --exclude-standard | xargs -0 shasum > "$P/before" 2>&1`
 2. **Build the packets:** `python3 <this skill's folder>/scripts/review_packet.py <base> <round> "$P" "$P/requirements.md"`, with round 1, 2, 3 and so on. Add `--risky` when the change touches money, data integrity, security, concurrency or a schema migration, where a missed bug costs most. Decide it once, in round 1, from the whole change: the script keeps it for later rounds. It snapshots the work, untracked files included, takes the diff (round 1: the whole change; later rounds: only the fixes since the last round), picks the reviews from its size, writes one packet per review (the brief, the requirements and the diff), and prints the reviewers' `effort`: this session's level, one step higher when the change is big or `--risky`. Don't write or edit packets yourself: the script keeps them exact and free of your own view. If it stops with an error, fix the cause and run it again; if it names files that may hold secrets, don't open them, ask the user.
-3. **Start one reviewer per packet** the script lists, all in one message so they run in parallel, each with the prompt "Read `<packet>` and do what it says." and its `effort` set to exactly what the script printed. Change nothing while they work, and tell the user which reviews are running and what each checks.
+3. **Start one reviewer per packet** the script lists, all in one message so they run in parallel, each with the prompt "Read `<packet>` and do what it says." and its `effort` set to exactly what the script printed. Change nothing while they work, the wiki included (write what comes back after the next snapshot, or step 4 takes your entry for another session's edit), and tell the user which reviews are running and what each checks.
 4. **Snapshot again** to `$P/after` and `diff` it with `$P/before`. If files changed and it wasn't your test run's caches, a reviewer or another session is editing this repo: ask the user before fixing anything.
 
 Each reviewer writes its own report to the `report` path the script listed (`packet-design-r1.md` gives `report-design-r1.md`) and replies "saved". Read the reports from `$P`; never write, edit or summarise a report file yourself: the check in step 6 reads them as the reviewers wrote them. A review **failed** if its subagent errored or its report file is missing or doesn't end with `REVIEW COMPLETE`. Failed is different from finding nothing: rerun that review once with a new subagent, and report it.
@@ -90,6 +92,8 @@ Severity, confident wording, and several reviewers agreeing are not evidence. "C
 
 Record every reviewer finding in `$P/findings.tsv`, one line each: its id (the report name and its number, such as `design-r1-F2`), a tab, `fixed`, `fixed-no-test`, `rejected` or `deferred` (step 6), a tab, and the evidence. A `fixed` line must name, in backticks, a test you added or edited after that finding's review round, which fails without the fix (`` `test_refund_twice` ``); the check looks for it among the test changes since that round, and every test the line names must be there. A finding without a line, a line without evidence, or a `fixed` line naming no such test counts as open. Use `fixed-no-test` only for a fix no test can show, such as wording, a doc, deleting a duplicate or dead test or code, or reshaping a test without changing what it catches (a rename, a merge, `subTest`): naming a test that would pass without the fix doesn't prove it; the check lists these as `untested_fixes`, and the report names each one. Record your own audit's findings and the user's review points too, under any id (such as `user-1`): the check counts every line, and closes them by the same rules. When a later round repeats a rejected finding without new evidence, it stays rejected.
 
+`$P` is a temp folder that can vanish, so the log keeps step with it: as soon as you have read a round's reports, append a `review` entry for each to this branch's log, one with no findings too, titled `Round <n>, <review>` (`--check` looks for it), and add each finding's decision and reason to it the moment you make it.
+
 Done when every finding is real, rejected or deferred.
 
 ## 5. Fix all, and verify each fix
@@ -100,17 +104,17 @@ Fix every real finding: blocker, should-fix and minor alike. Severity sets the o
 2. Fix the cause with the smallest change. Make the code meet the test and the requirement; leave the bar where it is, so no ignore patterns, no deleting or loosening tests, and no editing requirements.
 3. See that test pass.
 
-If a finding or a failed fix taught something a later session could repeat, record it as in step 2. Then run the fast suite and lint again. Done when every real finding has a fix and its proof.
+If a finding or a failed fix taught something a later session could repeat, write it in the wiki right then, before the next attempt. Then run the fast suite and lint again. Done when every real finding has a fix and its proof.
 
 ## 6. Go round again
 
-If this round changed anything, go back to step 2 for the rows the fixes touch, then run step 3 with new reviewer subagents, never ones from an earlier round: fixes cause bugs too. Stop when **Pass** holds, which the script decides, not you: run `python3 <this skill's folder>/scripts/review_packet.py --check "$P"`. Until it prints `"done": true`, close each `open_findings` item (steps 4 and 5), rerun any review whose report is missing, and if `"reviewed": false`, run step 3 as round `next_round`. Any code change after a review started, even one test line, needs another round on the changed code before you can say Pass; the script waives the round only for text-only fixes after a round with no blocker or should-fix finding, and says so in `no_round_needed`. That round is yours to run, not a question for the user: start it rather than stopping to ask.
+If this round changed anything, go back to step 2 for the rows the fixes touch, then run step 3 with new reviewer subagents, never ones from an earlier round: fixes cause bugs too. Stop when **Pass** holds, which the script decides, not you: run `python3 <this skill's folder>/scripts/review_packet.py --check "$P"`. Until it prints `"done": true`, close each `open_findings` item (steps 4 and 5), log each of `unlogged_reviews` (step 4), rerun any review whose report is missing, and if `"reviewed": false`, run step 3 as round `next_round`. Any code change after a review started, even one test line, needs another round on the changed code before you can say Pass; the script waives the round only for text-only fixes after a round with no blocker or should-fix finding, and says so in `no_round_needed`. That round is yours to run, not a question for the user: start it rather than stopping to ask.
 
 **Stop rule.** After round 3, the only round you start without asking is one that checks code fixes for minor findings. A recheck judges only whether the fixes work and whether they broke something, so it should come back with `NO FINDINGS`. If round 3 or a later one still finds a blocker or should-fix, ask the user (below). If it finds only minor items, close them and run `--check`: a code fix needs one more round, a text fix or a rejection doesn't. Before you fix a recheck finding, ask whether it is about text the fixes touched. A finding on untouched text or code is a new topic. Verify it as in step 4: reject it if it's wrong; if it's real, record it as `deferred` with the evidence and list it under **Left open**, so a known problem is never logged as a false one. Fix it now instead if it breaks a requirement or puts money, data or security at risk.
 
 When you fix a finding by adding a rule or a clause to a document, keep it to one line. Each clause you add is new text for the next reviewer to question, and the loop that follows is what this rule prevents.
 
-When `--check` prints `"done": true`, run the **full suite** once on this final code, with status updates if it is long (step 2). Skip it only when `--check` also prints `"code_changed": false` (the change is docs or text only), and say so in the report. A failure or skip there is a finding like any other: fix it (step 5), run the round the fix needs, and run the full suite again once that round is done.
+When `--check` prints `"done": true`, run the **full suite** once on this final code, with status updates if it is long (step 2). Skip it only when `--check` also prints `"code_changed": false` (the change is docs or text only), and say so in the report. Run lint and the search for ignore patterns again with it: the report gives their results for the final code, and the fixes came after the last ones. A failure or skip there is a finding like any other: fix it (step 5), run the round the fix needs, and run the full suite again once that round is done.
 
 Pause and ask the user only when you can't get to Pass alone: a requirement is unclear or contradicts another, a fix or a test needs permission, something this machine can't run, or breaking a project rule, or the same problem has survived three attempts. Fix everything else first, then ask it all at once. The verdict until then is **Not passed**.
 
@@ -119,8 +123,8 @@ Pause and ask the user only when you can't get to Pass alone: a requirement is u
 On **Pass** only, and unless the user said not to. This skill is the user's request to commit, push and open the pull request, which satisfies a repo rule like "commit only when asked". Merging it and closing issues stay theirs.
 
 1. **Branch:** if you're on the base, `git switch -c <short name for the work>`; otherwise keep the work's own branch.
-2. **Write the result and the handoff** at the end of this branch's log, following **Result and handoff** in `references/wiki.md`, with a `review` entry for every review of every round, taken from the reports and `findings.tsv` in `$P`, a temp folder that won't last. If step 2 took out an earlier run's `review` entries, put them back before these, from `git log -p` on the log. `--check` ignores edits to `docs/wiki/log/` after a review, so this needs no new round; change nothing else in the log now. Post neither on the issue, the next ticket or the pull request.
-3. **Commit** this work's files, the wiki's included, by name, in the repo's commit style, with no `Co-Authored-By` trailer or "Generated with" line, even if your default instructions add one. Anything else in the tree or already staged stays out of it. If a hook refuses, fix the cause.
+2. **Write the result and the handoff** at the end of this branch's log, following **Result and handoff** in `references/wiki.md`, in place of any an earlier run left there. Check that every review of every round has its `review` entry, and add a missing one from `$P`. `--check` ignores edits to `docs/wiki/log/` after a review, so this needs no new round; change nothing else in the log now. Post neither on the issue, the next ticket or the pull request.
+3. **Commit** this work's files, the wiki's included, by name, in the repo's commit style, with no `Co-Authored-By` trailer or "Generated with" line, even if your default instructions add one. Anything else in the tree or already staged stays out of it. Reviewers saw only part of this branch's log, so read its diff first: no secret, private data or local path. If a hook refuses, fix the cause.
 4. **Check** that `git log origin/<base>..HEAD` and its diff hold only this work. If the base has other unpushed commits, or isn't on the remote, ask.
 5. **Push** the branch and run `gh pr create --base <base>` (or the host's equivalent), with a body from the `pr` skill if there is one, naming the log file. The title and body carry no co-author or "Generated with" line either, and refer to the issue as `For #<number>`: `Closes` or `Fixes` would close it on merge. If the branch already has an open pull request, push to that and update its body.
 
@@ -142,7 +146,7 @@ Keep it short, in plain words, and leave out sections with nothing to say.
 
 ```markdown
 # <Work>: Pass / Not passed
-<one or two sentences: rounds taken and what was fixed>
+<one or two sentences: rounds taken and what was fixed, uncounted: the table has the counts>
 
 **Pull request:** <link>, into <base>
 **Result and handoff:** `docs/wiki/log/<branch>.md`, handed off to <the next ticket, or why none>
@@ -152,11 +156,11 @@ Keep it short, in plain words, and leave out sections with nothing to say.
 |---|---|
 | Requirements met | X of Y, from <the sources: plan, issue numbers, documents> |
 | Use cases tested | X of Y |
-| Test suite | fast suite: passed / failed / skipped on the final code; full suite: passed / failed / skipped on the final code, or skipped because `code_changed` was false; and how many deliberate breaks the tests caught |
+| Test suite | fast suite: passed / failed / skipped on the final code; full suite: passed / failed / skipped on the final code, or skipped because `code_changed` was false |
+| Deliberate breaks | N of N caught: N on the final code, N before later fixes |
 | Lint | N defects in touched files; N left elsewhere, not from this work |
 | Ignore patterns | N in touched files; N left elsewhere, not from this work |
-| Findings | the `counts` from the last `--check`, copied, not counted by hand: N fixed, N fixed-no-test, N rejected, N deferred, N open |
-| Final check | the `--check` output: done, reviewed, any open findings, and each untested fix |
+<the two `report_rows` from the last `--check`, as printed: Findings and Final check>
 | Agent-text audit | Started as a background subagent in its own worktree, or not run; with the script's reason either way |
 
 ## Fixed

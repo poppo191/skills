@@ -29,25 +29,25 @@ Everywhere: only what you saw in the code, a source or a run, with that source n
 - [ ] <step not done yet>
 
 ## [<YYYY-MM-DD HH:MM>] <main, subagent or review> | <title>
-- **What:** <what was done, found or asked, with the numbers, `path`: `name` and sources, and what stayed unsettled; for a subagent, its type>
-- **Why:** <what it was needed for>
+- **What:** <what was done, found or asked, with the numbers, `path`: `name` and sources, and what stayed unsettled; for a subagent, its type, what you asked it, what it found and its reasons>
+- **Why:** <what you needed it for: a subagent's own reasons go under What>
 - **Decision:** <what was chosen, what was turned down, and why; who decided, if it was the user>
 - **Page:** <a link to the topic page this went into, if any>
 ```
 
-Tick a step in the same commit as its code, and date a requirement done when its last step is. When the user adds or changes a requirement, log it before building it; keep one that was dropped, with the date and why. Never guess a reason or a date. Leave out empty lines and sections, review findings and, until Pass, any verdict: reviewers read this file and must judge for themselves.
+Tick a step in the same commit as its code, and date a requirement done when its last step is. When the user adds or changes a requirement, log it before building it; keep one that was dropped, with the date and why. Never guess a reason or a date. Leave out empty lines and sections and, until Pass, any verdict. Keep review findings, and your verdict on anyone's claim, out of the goal, requirements and steps: the packet script shows reviewers those and no dated entry, so they judge for themselves.
 
 Each **What**, **Why**, **When** and **Decision** is its own `- ` line, as above: run together on one line, or on bare lines that Markdown joins, they can't be scanned.
 
 The goal, requirements and steps at the top are kept current. Below them the log is a timeline: append an entry, in the same form, for each choice a later session might reopen, each thing looked up or measured, and each subagent's reply. **When** is the time in the heading, from `date`. Don't rewrite an old entry; if it turns out wrong, append one that says so.
 
-Append before acting on it, since a compact cuts the conversation down and a subagent's reply exists nowhere else. Keep the facts and choices a later session would pay to find again, and drop the narration. The main agent writes every entry, because subagents writing one file at once overwrite each other; ask each to end its reply with what it did, what it chose and why, and what failed. Reviewers of this work get their `review` entries only on Pass, just before the result.
+Write at once, before acting on it and never saved up for the end of a step or the run, since a compact cuts the conversation down, a session can stop at any point and a subagent's reply exists nowhere else. Keep the facts and choices a later session would pay to find again, and drop the narration. The main agent writes every entry, because subagents writing one file at once overwrite each other; ask each to end its reply with what it did, what it chose and why, and what failed. Append a `review` entry for each review of this work as soon as you have read its report, titled `Round <n>, <review>` as in `review | Round 1, correctness`: what it checked and found, and why that round ran. Add each finding's decision (fixed, rejected or deferred, with the reason or test) to that entry's **Decision** the moment you make it: the one edit an old entry takes.
 
-**File it back:** a log is read for its own work, a topic page by everyone. So when an entry holds something that stays true after this work (a domain fact, how an outside system behaves, a comparison, a decision that binds later work), put it on its topic page in the same commit, add or update that page's line in the index, and link it from the entry.
+**File it back:** a log is read for its own work, a topic page by everyone. So when an entry holds something that stays true after this work (a domain fact, how an outside system behaves, a comparison, a decision that binds later work), put it on its topic page at the same moment, add or update that page's line in the index, and link it from the entry.
 
 ## Result and handoff
 
-Added to the end of the log, only on Pass and after the last review. First append one `review` entry for each review of each round: what it checked and found, why that round ran, and the decision on each finding (fixed, rejected or deferred, with the reason or test from `findings.tsv`). Copy every number from the last `--check` and test runs. Leave out sections with nothing to say.
+Added to the end of the log, only on Pass and after the last review. Copy every number from the last `--check` and test runs. Nobody reviews the result or the handoff, so put a test or a command you ran behind each claim; leave out what has none, or say it wasn't checked. Leave out sections with nothing to say.
 
 ```markdown
 ## [<YYYY-MM-DD HH:MM>] result | Pass
@@ -72,7 +72,7 @@ Don't write whether the work is merged, since that goes stale: a log on the base
 
 ## Failure
 
-One file for each approach that cost a wrong attempt and that a later session could plausibly repeat. A slip that a test, lint or type now catches everywhere it could recur needs none.
+One file for each approach that cost a wrong attempt and that a later session could plausibly repeat, written before the next attempt. A slip that a test, lint or type now catches everywhere it could recur needs none.
 
 ```markdown
 # <What fails, in one line>
@@ -88,7 +88,7 @@ One file for each approach that cost a wrong attempt and that a later session co
 
 The root agent instructions (`AGENTS.md`, or `CLAUDE.md` without one, created if there is neither) need this line, since they are what an agent still has after a compact. Add it if it's missing, in place of any line about `docs/lessons/` or an older wording of this one:
 
-> Before starting work, choosing an approach or debugging, and again after a context compact, read `docs/wiki/index.md`, the pages and `docs/wiki/failures/` entries that match, this branch's file in `docs/wiki/log/`, and any `Handoff to` your ticket in the other logs there. Don't redo what the log ticks as done; check the code and carry on from the first open step. While building, keep that log, without listing it in the index: before the first change, list the steps, and each requirement with **What**, **Why** (only the reason its source gives, else "not stated") and **When** (asked: the date its source shows, else "no date shown"; done: the date, or "open"), each field on its own `- ` line, never two on one line. In the same commit as the code, tick its step and date each requirement it completes. Note a failed approach in `docs/wiki/failures/` before trying the next. Append to that log, before acting on it, each choice you make, each thing you look up or measure and each subagent's reply, all in one form: `## [YYYY-MM-DD HH:MM] main | <title>` (or `subagent |`), then **What**, **Why** and **Decision**, each on its own `- ` line. What stays true after this work also goes on its topic page, linked from the index. You write every entry, so ask each subagent to end its reply with what it did, what it chose and why, and what failed. Leave reviewers of this work out until it passes.
+> Before starting work, choosing an approach or debugging, and again after a context compact, read `docs/wiki/index.md`, the pages and `docs/wiki/failures/` entries that match, this branch's file in `docs/wiki/log/`, and any `Handoff to` your ticket in the other logs there. Don't redo what the log ticks as done; check the code and carry on from the first open step. While building, keep that log, without listing it in the index: before the first change, list the steps, and each requirement with **What**, **Why** (only the reason its source gives, else "not stated") and **When** (asked: the date its source shows, else "no date shown"; done: the date, or "open"), each field on its own `- ` line, never two on one line. In the same commit as the code, tick its step and date each requirement it completes. Note a failed approach in `docs/wiki/failures/` before trying the next. Append to that log, before acting on it, each choice you make, each thing you look up or measure and each subagent's reply, all in one form: `## [YYYY-MM-DD HH:MM] main | <title>` (or `subagent |`), then **What** (for a subagent: what you asked it, then what it found and its reasons), **Why** (what you needed this for) and **Decision** (what you chose), each on its own `- ` line. What stays true after this work also goes on its topic page at the same moment, linked from the index. Never save any of this up for the end of a step or the work. You write every entry, so ask each subagent to end its reply with what it did, what it chose and why, and what failed. Log each review of this work as `review |` as soon as you read it, and tell reviewers not to open the logs.
 
 ## Moving from `docs/lessons/`
 
