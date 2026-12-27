@@ -7,7 +7,9 @@ Snapshots the working tree (untracked files included, real index untouched) to
 <P>/tree-<round>, takes the diff (round 1: since the base; later rounds: since the
 last round), picks the reviews from its size, and writes one packet per review to
 <P>/packet-<review>-r<round>.md: the brief word for word, the requirements file as
-given, and the diff as git prints it. Prints JSON listing the packets and the
+given, and the diff as git prints it. Round 1 sees only the top of each docs/wiki/log file (goal,
+requirements, steps), none of its dated entries or handoffs, later rounds nothing of it: a reviewer told
+what the implementer or an earlier reviewer concluded tends to agree. Prints JSON listing the packets and the
 reviewers' effort: the session's ($CLAUDE_EFFORT), one step up when the change is big
 or --risky (money, data integrity, security, concurrency, schema migrations). --risky
 in any round holds for every later round. Stops if a changed file's name says it may hold
@@ -17,13 +19,14 @@ secrets, unless <P>/not-secret lists its path.
 
 Says whether the work is done: the code is what the last round reviewed, every
 packet has its report saved as <P>/report-<review>-r<round>.md ending REVIEW COMPLETE,
-and every finding (F1, F2, ... in each report, plus any other id in the ledger) has a
-valid row in <P>/findings.tsv:
+every report has its "review | Round <n>, <review>" entry in
+docs/wiki/log (where the repo has that folder), and every finding (F1, F2, ... in each report,
+plus any other id in the ledger) has a valid row in <P>/findings.tsv:
 <review>-r<round>-F<n> TAB fixed|fixed-no-test|rejected|deferred TAB evidence
 (deferred: recheck findings only). A fixed row must
 name, in backticks, a test added or edited after that round's snapshot, and every test
 name it gives must be one. Prints JSON, with
-the count of findings fixed, fixed-no-test, rejected, deferred and open, for the report, and
+report_rows, the report's Findings and Final check rows, and the count of findings fixed, fixed-no-test, rejected, deferred and open, for the report, and
 code_changed: false when the whole change is docs or text only.
 --selftest checks it on a throwaway repo.
 """
@@ -44,6 +47,10 @@ DOCS = re.compile(r"\.(md|mdx|rst|txt|adoc)$|^docs/", re.I)
 # shortcut: by name only; a secret pasted into an ordinary file is not caught, use a secret scanner for that
 SECRET = re.compile(r"(^|/)(\.env(\.(?![^/]*(example|sample|template|dist)$)[^/]+)?|id_(rsa|dsa|ecdsa|ed25519)"
                     r"|credentials(\.json)?|[^/]+\.(pem|key|p12|pfx))$", re.I)
+# the logs are written as the work goes: no later-round packet shows them, no edit there needs a round
+NO_LOG = ("--", ":(top)", ":(top,exclude)docs/wiki/log")
+# from the first dated entry or handoff on, a log records what was concluded; a "## Steps" heading above stays
+TIMELINE = re.compile(r"^## (?:\[|Handoff to ).*", re.M | re.S)
 TEST_FILE = re.compile(r"test|spec", re.I)  # shortcut: path-based, misses tests kept beside code under other names
 # shortcut: common test-definition shapes (pytest, unittest, Go, Rust, JS, JUnit); add one when a repo uses another
 TEST_DEF = re.compile(r"\b(def|func|fn)\s+test|\b(it|test|describe)\s*\(|@Test\b|\bTest\w*\s*\(", re.I)
@@ -71,7 +78,9 @@ be skeptical, and read the surrounding code, not only the diff.
 
 Read only: other agents share this folder and it holds uncommitted work. Do not edit the
 repository, run its tests or programs, change git, use the network, or open .env or
-credential files. The one file you may write is your report, below. Do the review
+credential files. Do not open the files in docs/wiki/log/, whatever the project rules say: they
+record earlier reviews, and your judgement must be your own; the diff holds all you may see of
+them. The one file you may write is your report, below. Do the review
 yourself: no skills and no other agents.
 
 - Repository: {repo}
@@ -103,7 +112,9 @@ independent reviewer. The earlier rounds reviewed the rest of the change; do not
 
 Read only: other agents share this folder and it holds uncommitted work. Do not edit the
 repository, run its tests or programs, change git, use the network, or open .env or
-credential files. The one file you may write is your report, below. Do the review
+credential files. Do not open the files in docs/wiki/log/, whatever the project rules say: they
+record earlier reviews, and your judgement must be your own; the diff holds all you may see of
+them. The one file you may write is your report, below. Do the review
 yourself: no skills and no other agents.
 
 - Repository: {repo}
@@ -130,8 +141,8 @@ with the Write tool. Then reply with the single word: saved.
 """
 
 
-def git(*args, env=None):
-    return subprocess.run(["git", *args], check=True, capture_output=True, text=True,
+def git(*args, env=None, stdin=None):
+    return subprocess.run(["git", *args], check=True, capture_output=True, text=True, input=stdin,
                           env={**os.environ, **(env or {})}).stdout
 
 
@@ -166,6 +177,41 @@ def snapshot(P, rnd):
     return tree
 
 
+def logs(tree):
+    """(mode, blob, path, text) of every log in a tree."""
+    for row in git("-C", repo_root(), "ls-tree", "-rz", tree, "--", "docs/wiki/log").split("\0"):
+        if row:
+            meta, path = row.split("\t", 1)
+            mode, _, blob = meta.split()
+            yield mode, blob, path, git("cat-file", "blob", blob)
+
+
+def unlogged_reviews(P, now, names):
+    """Reviews whose log entry is not there yet. An entry from before the round's snapshot is an earlier run's."""
+    if not (Path(repo_root()) / "docs/wiki/log").is_dir():
+        return []  # the repo keeps its log elsewhere, or none
+    current = "".join(text for *_, text in logs(now))
+    out = []
+    for name in names:
+        review, rnd = name.rsplit("-r", 1)
+        heading = re.compile(rf"^## \[[^\]\n]*\] review \| Round {rnd}, {review}\b", re.M | re.I)
+        before = "".join(text for *_, text in logs((P / f"tree-{rnd}").read_text().strip()))
+        if len(heading.findall(current)) <= len(heading.findall(before)):
+            out.append(f"Round {rnd}, {review}")
+    return out
+
+
+def without_timeline(tree, index):
+    """The tree with every log cut down to its top, built in a throwaway index."""
+    env = {"GIT_INDEX_FILE": str(index)}
+    root = repo_root()
+    git("-C", root, "read-tree", tree, env=env)
+    for mode, _, path, text in logs(tree):
+        blob = git("hash-object", "-w", "--stdin", stdin=TIMELINE.sub("", text)).strip()
+        git("-C", root, "update-index", "--cacheinfo", f"{mode},{blob},{path}", env=env)
+    return git("write-tree", env=env).strip()
+
+
 def test_lines(start, tree):
     """Test-definition lines added since start, or whose test body was edited, as one string."""
     keep, out = False, []
@@ -192,8 +238,7 @@ def check(P):
     last = rounds[-1]
     now = write_tree(P / "idx-check")
     last_tree = (P / f"tree-{last}").read_text().strip()
-    # the result goes in the log after Pass, so edits there never need a round
-    fixes = git("diff", "--name-only", last_tree, now, "--", ":(top)", ":(top,exclude)docs/wiki/log").splitlines()
+    fixes = git("diff", "--name-only", last_tree, now, *NO_LOG).splitlines()
     reviewed = not fixes
     # anything not clearly minor counts, so an odd format costs a round instead of skipping one
     severe = any(re.search(r"^\W*F\d+\b(?!\W*minor\b)", r.read_text(), re.M | re.I)
@@ -210,13 +255,14 @@ def check(P):
             start = (P / f"tree-{rnd}" if rnd else P / "base").read_text().strip()
             since[rnd] = test_lines(start, now)
         return since[rnd]
-    missing, incomplete, ids = [], [], []
+    missing, incomplete, ids, saved = [], [], [], []
     for packet in sorted(P.glob("packet-*.md")):
         name = packet.stem[len("packet-"):]
         report = P / f"report-{name}.md"
         if not report.exists():
             missing.append(report.name)
             continue
+        saved.append(name)
         text = report.read_text()
         lines = [x.strip() for x in text.splitlines() if x.strip()]
         found = [f"{name}-F{n}" for n in dict.fromkeys(re.findall(r"^\W*F(\d+)\b", text, re.M))]
@@ -241,14 +287,20 @@ def check(P):
             continue  # a fix counts only with a test this change adds or edits
         closed[cells[0].strip()] = cells[1].strip()
     open_ = [i for i in ids if i not in closed]
-    out = {"done": reviewed and not (missing or incomplete or open_), "reviewed": reviewed,
+    unlogged = unlogged_reviews(P, now, saved)
+    out = {"done": reviewed and not (missing or incomplete or open_ or unlogged), "reviewed": reviewed,
            "missing_reports": missing, "incomplete_reports": incomplete, "open_findings": open_,
+           "unlogged_reviews": unlogged,
            "untested_fixes": [i for i in ids if closed.get(i) == "fixed-no-test"],
            "deferred": [i for i in ids if closed.get(i) == "deferred"],
            "counts": {k: sum(closed.get(i) == k for i in ids) for k in STATUSES}
            | {"open": len(open_)},
            "code_changed": any(not DOCS.search(f) for f in
                                git("diff", "--name-only", (P / "base").read_text().strip(), now).splitlines())}
+    untested = ", ".join(out["untested_fixes"]) or "none"
+    out["report_rows"] = ["| Findings | " + ", ".join(f"{n} {k}" for k, n in out["counts"].items()) + " |",
+                          f"| Final check | done: {str(out['done']).lower()}, reviewed: {str(reviewed).lower()}, "
+                          f"open findings: {', '.join(open_) or 'none'}, untested fixes: {untested} |"]
     if skipped:
         out["no_round_needed"] = "only text changed since a round with no blocker or should-fix finding"
     if not reviewed:
@@ -256,8 +308,8 @@ def check(P):
     return out
 
 
-def diff_size(a, b):
-    rows = [line.split("\t") for line in git("diff", "--numstat", a, b).splitlines()]
+def diff_size(a, b, paths=()):
+    rows = [line.split("\t") for line in git("diff", "--numstat", a, b, *paths).splitlines()]
     lines = sum(int(x) + int(y) for x, y, _ in rows if x != "-")  # binary files count as 0
     return lines, len(rows)
 
@@ -298,11 +350,15 @@ def build(base, rnd, P, requirements, risky=False):
                   "the change was reviewed already, but read it where the fixes touch it.")
     stop_on_secrets(start, P)
     tree = snapshot(P, rnd)
-    diff = git("diff", start, tree)
+    if rnd == 1:
+        a, b, paths = without_timeline(start, P / "idx-a"), without_timeline(tree, P / "idx-b"), ()
+    else:
+        a, b, paths = start, tree, NO_LOG
+    diff = git("diff", a, b, *paths)
     if not diff.strip():
         sys.exit(f"empty diff for round {rnd}: nothing changed, so there is nothing to review")
-    lines, files = diff_size(start, tree)
-    docs_only = all(DOCS.search(f) for f in git("diff", "--name-only", start, tree).splitlines())
+    lines, files = diff_size(a, b, paths)
+    docs_only = all(DOCS.search(f) for f in git("diff", "--name-only", a, b, *paths).splitlines())
     root = Path(repo_root())
 
     def found(names):
@@ -340,23 +396,35 @@ def selftest():
         Path("a.py").write_text("x = 1\n")  # untracked: must still be reviewed
         Path(".claude/worktrees/agent-1").mkdir(parents=True)
         Path(".claude/worktrees/agent-1/w.py").write_text("w = 1\n")
+        Path("docs/wiki/log").mkdir()
+        log = Path("docs/wiki/log/b.md")
+        log.write_text("# b\n**Goal:** kept goal\n## Steps\n- [x] kept step\n## [2026-01-01 10:00] main | chose\nearlier choice\n"
+                       "## [2026-01-01 10:01] review | Round 1\nearlier finding\n"
+                       "## [2026-01-01 10:02] subagent | read\nearlier reply\n"
+                       "## [2026-01-01 10:03] result | Pass\nearlier verdict\n## Handoff to #2\nearlier handoff\n")
         r1 = build("main", 1, P, req)
         assert [r["review"] for r in r1["reviews"]] == ["correctness", "design"], r1
-        assert r1["big"] is False and r1["changed_files"] == 1, r1
+        text = Path(r1["reviews"][0]["packet"]).read_text()
+        assert "kept goal" in text and "kept step" in text, "round 1 reviews the top of the log"
+        assert not any(f"earlier {w}" in text for w in ("choice", "finding", "reply", "verdict", "handoff")), "no entry"
+        assert "Do not open the files in docs/wiki/log/" in text and "earlier finding" in log.read_text()
+        assert r1["big"] is False and r1["changed_files"] == 2, r1
         text = Path(r1["reviews"][0]["packet"]).read_text()
         assert "+x = 1" in text and "1. do it" in text and "- tests:" in text and "AGENTS.md" in text
         assert "AGENTS.md, docs/wiki/failures" in text, "reviewers are pointed at recorded failures"
         assert "code under test" in text and "only the internals" in text, "the tests focus names vacuous and pinned tests"
         assert "a.py" not in git("ls-files"), "the real index was touched"
-        assert "w.py" not in text and r1["changed_files"] == 1, "a subagent worktree must stay out of the review"
+        assert "w.py" not in text and r1["changed_files"] == 2, "a subagent worktree must stay out of the review"
         Path(".git/info/exclude").write_text(".claude/worktrees/\n")  # git add rejects naming an ignored folder
         assert write_tree(P / "idx-ignored") == (P / "tree-1").read_text().strip()
         Path(".git/info/exclude").write_text("")
         Path("a.py").write_text("x = 2\n")
+        log.write_text(log.read_text() + "later entry\n")
         r2 = build("main", 2, P, req)
         assert [r["review"] for r in r2["reviews"]] == ["recheck"] and r2["changed_lines"] == 2, r2
         text = Path(r2["reviews"][0]["packet"]).read_text()
         assert "-x = 1" in text and "+x = 2" in text and "Re-check the fixes" in text
+        assert "later entry" not in text, "later rounds never see the log"
         assert r2["model"] == "opus" and r1["model"] == "opus", "every reviewer runs on opus"
         Path("b.py").write_text("y = 1\n" * SMALL)
         r3 = build("main", 3, P, req)
@@ -466,7 +534,18 @@ def selftest():
         Path("README.md").write_text("x\n")
         Path("docs/wiki/log").mkdir(parents=True)
         Path("docs/wiki/log/b.md").write_text("## Result: Pass\n")
-        assert check(P)["done"], "the result is written in the log after Pass and needs no round"
+        c = check(P)
+        assert not c["done"] and c["unlogged_reviews"] == ["Round 1, review"], "a report without its log entry"
+        Path("docs/wiki/log/b.md").write_text("## [2026-01-01 10:00] review | Round 1, review\n## Result: Pass\n")
+        c = check(P)
+        assert c["done"] and not c["unlogged_reviews"], "the log is written after the review and needs no round"
+        assert c["report_rows"] == ["| Findings | 0 fixed, 1 fixed-no-test, 0 rejected, 0 deferred, 0 open |",
+                                    "| Final check | done: true, reviewed: true, open findings: none, "
+                                    "untested fixes: review-r1-F1 |"], c["report_rows"]
+        real = (P / "tree-1").read_text()
+        (P / "tree-1").write_text(write_tree(P / "idx-old"))
+        assert check(P)["unlogged_reviews"] == ["Round 1, review"], "an earlier run's entry does not count"
+        (P / "tree-1").write_text(real)
         Path("README.md").write_text("y\n")
         assert not check(P)["done"], "other text still does"
         Path("setup.cfg").write_text("[x]\n")
