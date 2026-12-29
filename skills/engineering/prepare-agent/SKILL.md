@@ -1,8 +1,7 @@
 ---
 name: prepare-agent
-description: "Prime a new session: load karpathy-guidelines, then have an Opus subagent explore and analyze the repo and brief you, or return an implementation plan if you name a task."
+description: "Prime a new session: load karpathy-guidelines, then have an Opus subagent explore and analyze the repo and brief you, or return an implementation plan if you name a task. Run only when the user types /prepare-agent or asks for it, or when a subagent's brief names it."
 argument-hint: "[focus area, or a task to plan]"
-disable-model-invocation: true
 ---
 
 # Prepare agent
