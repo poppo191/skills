@@ -331,6 +331,9 @@ def fence(text):
 
 def build(base, rnd, P, requirements, risky=False):
     P, rnd = Path(P).resolve(), int(rnd)
+    root = Path(git("rev-parse", "--show-toplevel").strip()).resolve()
+    if P == root or root in P.parents:  # an empty $P resolves to the folder the command ran in
+        sys.exit(f"the packet folder must be outside the repo, not {P}: make it with mktemp -d")
     if risky:
         (P / "risky").write_text("set\n")
     risky = (P / "risky").exists()
@@ -426,6 +429,13 @@ def selftest():
         assert "-x = 1" in text and "+x = 2" in text and "Re-check the fixes" in text
         assert "later entry" not in text, "later rounds never see the log"
         assert r2["model"] == "opus" and r1["model"] == "opus", "every reviewer runs on opus"
+        for inside in ("", "sub"):  # an unset $P must not turn the repo into the packet folder
+            try:
+                build("main", 2, inside, req, risky=True)
+                raise AssertionError(f"a packet folder in the repo must be refused: {inside!r}")
+            except SystemExit as e:
+                assert "outside the repo" in str(e), e
+        assert not Path("risky").exists(), "nothing is written before the refusal"
         Path("b.py").write_text("y = 1\n" * SMALL)
         r3 = build("main", 3, P, req)
         assert [r["review"] for r in r3["reviews"]] == ["recheck"], "later rounds are one recheck, however big the fix"
