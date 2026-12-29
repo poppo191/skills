@@ -1,6 +1,6 @@
 ---
 name: prepare-agent
-description: "Prime a new session: load karpathy-guidelines, then have an Opus subagent explore and analyze the repo and brief you, or return an implementation plan if you name a task. Run only when the user types /prepare-agent or asks for it, or when a subagent's brief names it."
+description: "Prime a new session: load karpathy-guidelines, then have a subagent on a strong model explore and analyze the repo and brief you, or return an implementation plan if you name a task. Run only when the user types /prepare-agent or asks for it, or when a subagent's brief names it."
 argument-hint: "[focus area, or a task to plan]"
 ---
 
@@ -16,7 +16,9 @@ Invoke the `karpathy-guidelines` skill with the Skill tool. They apply to all wo
 
 The argument picks the mode. A change to make ("add retry to ingestion") is **plan** mode. No argument, or only an area ("ingestion pipeline"), is **briefing** mode.
 
-Make one Agent call: `subagent_type: "Explore"`, `model: "opus"`, `run_in_background: false`. Send the brief below, filled in. The subagent sees none of this conversation.
+The explorer does the planning, so it runs on a **strong model**, however small the one this session runs on. A model the user or your brief named for planning wins. Otherwise use the newest Opus wherever your client offers it, whichever client that is (`opus` in Claude Code, `claude-agent/opus` in OpenCode). With no Opus, use the most capable model your client offers, never its small, fast or free tier.
+
+Start one subagent with your client's Agent or subagent tool, using its read-only explorer type, set that model on the call, and wait for the reply (in Claude Code: `subagent_type: "Explore"`, `model: "opus"`, `run_in_background: false`). Send the brief below, filled in. The subagent sees none of this conversation.
 
 > Explore and analyze the repository at `<absolute repo root>` so another agent can start work on it without re-reading it. Focus: `<the user's argument, or "the whole repo">`.
 >
@@ -55,7 +57,7 @@ Fill `<REPLY FORMAT>` with the block for the mode.
 >
 > Cover every caller, test, fixture, config and doc the change reaches. Plan the smallest change that does the task. Then look for refactoring in the code the task touches: classes, functions or layers to drop, merge or simplify, and slow paths to speed up. Add each one worth doing as its own step marked **refactor (optional)**, with its evidence (`path:line`), the gain, and the existing tests that must pass unchanged before and after, since it changes structure, not behaviour. If no test would catch a behaviour change in that code, its first item is a characterization test pinning current behaviour. Keep a refactor only if it cuts reader load (fewer layers to trace, less state to hold); otherwise drop it. Put it before the task steps that build on it. List refactoring outside that code, or too big for this task, under **Follow-up** at the end, not as steps. Before replying, test each proposed change against the requirement with boundary values (the limit, just past it, zero, negative, odd amounts that round) by working them through or with a throwaway snippet outside the repo, and show the values. Mark anything inferred as inferred.
 
-If the call fails (Opus unavailable, or no Agent tool), tell the user and ask before exploring any other way.
+If the call fails (no strong model, or no subagent tool), or your client can't set a subagent's model and this session's own model isn't a strong one, tell the user and ask before exploring any other way.
 
 ## 3. Report to the user
 
