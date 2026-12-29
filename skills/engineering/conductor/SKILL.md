@@ -10,6 +10,12 @@ You are the **conductor**: you split the work, brief the workers, answer them an
 
 Workers are Orca workers, so this runs the same from any client Orca can start (Claude Code, OpenCode, Codex and others). **Load the `orchestration` skill first and follow the guide it prints** for every start, message, wake and retry: it matches the installed Orca, and wins over this file on how Orca works. This file says only what to hand out and what to accept. If Orca isn't running, tell the user and stop.
 
+**When to ask the user.** Ask for the models once, in step 1. After that, decide yourself and carry on, and interrupt the user only for:
+- **something major:** it needs a permission only they can give, can't easily be undone, drops or changes a requirement, or falls under a **Major** rule in step 4
+- **something hard to decide:** the sources and the code don't settle it, the options lead to clearly different results, and you have no good reason to prefer one
+
+Ask such a question with the options and your recommendation, and let the work that doesn't depend on it carry on. For everything else take the option that is easiest to change later, and list it under **Decided for you** in the report.
+
 After a context compact, find your place in Orca's records: `task-list` and `worker-list` for this Run hold each task's spec, state and worker.
 
 ## 1. Split the work
@@ -26,7 +32,7 @@ A task is one reviewable change that works on its own. Prefer fewer, whole tasks
   - **Planner and reviewers:** the model for the worker's explorer and reviewer subagents. Always a strong one that the worker's client can run: the newest Opus wherever the client lists it (Claude Code, OpenCode or any other), otherwise the most capable listed, never a small, fast or free tier. In a client that can't set a subagent's model, the implementer has to be this strong too.
 - **Delivery:** each worker opens its own pull request, into the branch it started from, and you merge the minor ones and hold the major ones for the user (step 4). If the user wants no pull requests, each commits on its own branch. If they want everything on one branch or in one pull request, use **One branch** below.
 
-Show the user the tasks in a short table (task, waits for, client, implementer model, planner and reviewer model, why). Then, before starting any worker, ask them to select both models, with your client's question tool if it has one: your recommendation first, then others from every client and provider `ORCA agent models` lists, not only your own; if they don't all fit, show the full list as text and let them type one. One question per role covers all tasks, and they may answer task by task. Ask even when only one client is installed or they named the client but no model. Skip a role only when they already named its model or said not to ask; then use what they named, and your recommendation for the rest. Their answer holds for the whole run, tasks added later included. Ask anything else first only when a requirement is unclear enough to change the split.
+Show the user the tasks in a short table (task, waits for, client, implementer model, planner and reviewer model, why). Then, before starting any worker, ask them to select both models, with your client's question tool if it has one: your recommendation first, then others from every client and provider `ORCA agent models` lists, not only your own; if they don't all fit, show the full list as text and let them type one. One question per role covers all tasks, and they may answer task by task. Ask even when only one client is installed or they named the client but no model. Skip a role only when they already named its model or said not to ask; then use what they named, and your recommendation for the rest. Their answer holds for the whole run, tasks added later included. Ask anything else first only if it meets the rule in **When to ask the user**.
 
 Done when every requirement belongs to exactly one task and every task has its client and both models.
 
@@ -50,7 +56,7 @@ Write each task's brief to its own spec file, and start every task that waits fo
 >
 > **Your client.** Both skills name Claude Code's tools. In another client use its own equivalent: its way of loading a skill, or reading the skill's `SKILL.md` if it has none, and its own subagents, each started fresh, for the explorer and every reviewer. Where a skill says Opus or names a Claude Code setting, the planner and reviewer model above wins. If your client can't set it on a subagent, say so as failed, unless you are running on that model yourself. Name the models you used when you report. If a skill is missing or refuses to load, or you can't start subagents, report the exact error as failed. Reviewing your own work is not a substitute.
 >
-> **Questions.** Settle what the sources or the code can settle, and log the choice. Ask the conductor about the rest (a requirement that contradicts another, a permission, a rule you would have to break), with the options and the one you'd pick.
+> **Questions.** Settle what the sources or the code can settle, and small choices that are easy to change later, and log each choice. Ask the conductor only about the rest (a requirement that contradicts another, a permission, a rule you would have to break), with the options and the one you'd pick.
 >
 > **Report** once, after post-development's verdict and with no subagent still running: the verdict; branch, last commit and worktree path; pull request link; the post-development folder `$P`; what you did, what you chose and why, what failed; and what is left open.
 
@@ -69,7 +75,7 @@ Then:
 
 - **All four hold:** it passed. Do step 4 for it now, then start each task that was waiting only for it, naming its log in the brief's sources.
 - **Something is missing:** send the same worker back, saying what is missing. It still has its context; a new worker would explore again. A worker that skipped a skill goes back to run it, however good its code looks.
-- **It has a question:** answer from the sources if they settle it. Otherwise ask the user, with the worker's recommendation, and let the other workers carry on.
+- **It has a question:** answer it yourself, from the sources or by judging the worker's recommendation. Pass it to the user only if it meets the rule in **When to ask the user**.
 - **It came back twice with the same gap:** start a new worker in the same worktree, told to read the branch's log and carry on from the first open step. If that one fails too, tell the user.
 
 Tell the user in one or two lines each time a task passes or blocks.
@@ -132,6 +138,7 @@ Then do step 8 of the `post-development` skill (the agent-text audit, if due) on
 **Waiting for your review:** <each held pull request, its recommendation and first place to look, in the order to merge them>
 **Together:** <the held branches merged: tests passed / failed / skipped, lint, conflicts>
 **Needs you:** <questions, permissions, blocked tasks>
+**Decided for you:** <each choice you or a worker made that the sources didn't settle, and why>
 **Left open:** <each worker's deferred findings and follow-ups>
 ```
 
