@@ -53,7 +53,7 @@ NO_LOG = ("--", ":(top)", ":(top,exclude)docs/wiki/log")
 TIMELINE = re.compile(r"^## (?:\[|Handoff to ).*", re.M | re.S)
 TEST_FILE = re.compile(r"test|spec", re.I)  # shortcut: path-based, misses tests kept beside code under other names
 # shortcut: common test-definition shapes (pytest, unittest, Go, Rust, JS, JUnit); add one when a repo uses another
-TEST_DEF = re.compile(r"\b(def|func|fn)\s+test|\b(it|test|describe)\s*\(|@Test\b|\bTest\w*\s*\(", re.I)
+TEST_DEF = re.compile(r"\b(def|func|fn)\s+test|\b(it|test|describe)\s*\(|@Test\b|\bTest\w*\s*\(|\bfun\s+`", re.I)
 
 FOCUS = {
     "requirements": "requirements missed or built wrongly, and bugs.",
