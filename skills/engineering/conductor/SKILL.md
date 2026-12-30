@@ -60,7 +60,15 @@ Write each task's brief to its own spec file, and start every task that waits fo
 >
 > **Report** once, after post-development's verdict and with no subagent still running: the verdict; branch, last commit and worktree path; pull request link; the post-development folder `$P`; what you did, what you chose and why, what failed; and what is left open.
 
-Tell the user which workers are running, then end your turn: Orca wakes you.
+Tell the user which workers are running and how often they will get a status, start the status timer, then end your turn: Orca wakes you.
+
+**Status updates.** The user wants to see progress while workers run: every 10 minutes if any running task is large (several modules, or likely over 300 changed lines), otherwise every 5. An interval the user names wins.
+
+- The timer is your client's background shell command running only `sleep 300` or `sleep 600`, one that wakes you when it exits. Run no Orca command inside it: that could take your mail. It is the one exception to the guide's rule against polling.
+- When it fires, read `task-list` and `worker-list`, and `worker-read` for each running worker. Don't steer a worker just because a status is due.
+- Post one line per task (task, waiting / running / passed / blocked, what it is doing now, what changed since the last status), even when nothing changed. Say when you can't tell; don't guess progress.
+- Then start the next timer and end your turn. Keep only one timer running, so don't start another when a worker's message wakes you. Once no worker is running, start no more.
+- If your client has no background command that wakes you, tell the user once that timed updates aren't available, and report only when Orca wakes you. Never sleep in the foreground: it holds up the workers' messages.
 
 ## 3. When a worker reports
 
