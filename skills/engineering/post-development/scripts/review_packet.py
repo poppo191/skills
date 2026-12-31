@@ -35,7 +35,8 @@ test suite, lint). A --risky change also needs a passing verify report on this c
 Says whether the work is done: the code is what the last round reviewed, every
 packet has its report saved as <P>/report-<review>-r<round>.md ending REVIEW COMPLETE,
 every report has its "review | Round <n>, <review>" entry in
-docs/wiki/log (where the repo has that folder), and every finding (F1, F2, ... in each report,
+docs/wiki/log (where the repo has that folder), no entry in a changed log is dated later
+than now (reported as future_log_entries), and every finding (F1, F2, ... in each report,
 plus any other id in the ledger) has a valid row in <P>/findings.tsv:
 <review>-r<round>-F<n> TAB fixed|fixed-no-test|rejected|rejected-no-run|deferred TAB evidence
 (deferred: recheck findings only, or any with --task-only). A rejected row needs its --prove file unless its report
@@ -54,6 +55,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from datetime import datetime, timedelta
 from pathlib import Path
 
 SMALL = 300  # changed lines below which two combined reviews do the job
@@ -69,6 +71,7 @@ SECRET = re.compile(r"(^|/)(\.env(\.(?![^/]*(example|sample|template|dist)$)[^/]
 NO_LOG = ("--", ":(top)", ":(top,exclude)docs/wiki/log")
 # from the first dated entry or handoff on, a log records what was concluded; a "## Steps" heading above stays
 TIMELINE = re.compile(r"^## (?:\[|Handoff to ).*", re.M | re.S)
+LOG_DATE = re.compile(r"^## \[(\d{4}-\d{2}-\d{2} \d{2}:\d{2})\][^\n]*", re.M)
 TEST_FILE = re.compile(r"test|spec", re.I)  # shortcut: path-based, misses tests kept beside code under other names
 # shortcut: common test-definition shapes (pytest, unittest, Go, Rust, JS, JUnit); add one when a repo uses another
 TEST_DEF = re.compile(r"\b(def|func|fn)\s+test|\b(it|test|describe)\s*\(|@Test\b|\bTest\w*\s*\(|\bfun\s+`", re.I)
@@ -252,6 +255,26 @@ def unlogged_reviews(P, now, names):
     return out
 
 
+def future_log_entries(base, now):
+    """Entries in logs changed since base whose heading date is later than now."""
+    if not (Path(repo_root()) / "docs/wiki/log").is_dir():
+        return []
+    changed = set(git("diff", "--name-only", base, now, "--", "docs/wiki/log").splitlines())
+    limit = datetime.now()
+    out = []
+    for _, _, path, text in logs(now):
+        if path not in changed:
+            continue
+        for m in LOG_DATE.finditer(text):
+            try:
+                stamp = datetime.strptime(m.group(1), "%Y-%m-%d %H:%M")
+            except ValueError:
+                continue
+            if stamp > limit:
+                out.append(f"{path}: {m.group(0)}")
+    return out
+
+
 def without_timeline(tree, index):
     """The tree with every log cut down to its top, built in a throwaway index."""
     env = {"GIT_INDEX_FILE": str(index)}
@@ -266,12 +289,15 @@ def without_timeline(tree, index):
 def test_lines(start, tree):
     """Test-definition lines added since start, or whose test body was edited, as one string."""
     keep, out = False, []
-    # shortcut: -W widens a hunk to its enclosing function, or the whole class for indented methods
-    for line in git("diff", "-W", start, tree).splitlines():
-        if line.startswith("+++ "):
-            keep = bool(TEST_FILE.search(line[4:]))
-        elif keep and line[:1] in "+ " and line[:3] != "+++" and TEST_DEF.search(line):
-            out.append(line[1:])
+    with tempfile.TemporaryDirectory() as d:
+        attrs = Path(d, "attributes")
+        attrs.write_text("*.py diff=python\n")
+        # shortcut: -W widens a hunk to its enclosing function, or the whole class for indented methods
+        for line in git("-c", f"core.attributesFile={attrs}", "diff", "-W", start, tree).splitlines():
+            if line.startswith("+++ "):
+                keep = bool(TEST_FILE.search(line[4:]))
+            elif keep and line[:1] in "+ " and line[:3] != "+++" and TEST_DEF.search(line):
+                out.append(line[1:])
     return "\n".join(out)
 
 
@@ -413,10 +439,12 @@ def check(P):
             continue  # anything above minor is rejected only with a command that was run
         closed[cells[0].strip()] = cells[1].strip()
     open_ = [i for i in ids if i not in closed]
+    base = (P / "base").read_text().strip()
     unlogged = unlogged_reviews(P, now, saved)
+    future_logs = future_log_entries(base, now)
     code_changed = any(not DOCS.search(f) for f in
-                       git("diff", "--name-only", (P / "base").read_text().strip(), now).splitlines())
-    clean = reviewed and not (missing or incomplete or open_ or unlogged)
+                       git("diff", "--name-only", base, now).splitlines())
+    clean = reviewed and not (missing or incomplete or open_ or unlogged or future_logs)
     checks, results, verified = "not needed", [], "not needed"
     if code_changed:
         checks, results = run_checks(P, now) if clean else ("not run yet", [])
@@ -424,7 +452,8 @@ def check(P):
     done = clean and checks in ("passed", "not needed") and verified in ("passed", "not needed")
     out = {"done": done, "reviewed": reviewed,
            "missing_reports": missing, "incomplete_reports": incomplete, "open_findings": open_,
-           "unlogged_reviews": unlogged, "checks": checks, "verification": verified,
+           "unlogged_reviews": unlogged, "future_log_entries": future_logs,
+           "checks": checks, "verification": verified,
            "untested_fixes": [i for i in ids if closed.get(i) == "fixed-no-test"],
            "unrun_rejections": [i for i in ids if closed.get(i) == "rejected-no-run"],
            "deferred": [i for i in ids if closed.get(i) == "deferred"],
@@ -784,6 +813,60 @@ def selftest():
         Path("sub/key.pem").write_text("public\n")
         (P / "not-secret").write_text("sub/key.pem\n")
         assert build("main", 3, P, P / "req.md")["changed_files"] == 2, "templates and cleared files are reviewed"
+    with tempfile.TemporaryDirectory() as d:
+        repo, P = Path(d, "repo"), Path(d, "P")
+        repo.mkdir()
+        P.mkdir()
+        os.chdir(repo)
+        git("init", "-qb", "main")
+        Path("tests").mkdir()
+        test_file = Path("tests/test_ml.py")
+        body = (
+            'def test_multiline():\n'
+            '    expected = """\n'
+            'alpha\n'
+            'beta\n'
+            'gamma\n'
+            'delta\n'
+            'epsilon\n'
+            'zeta\n'
+            'eta\n'
+            'theta\n'
+            '{value}\n'
+            '"""\n'
+            '    assert expected\n'
+        )
+        test_file.write_text(body.format(value="old"))
+        Path("docs/wiki/log").mkdir(parents=True)
+        git("add", "-A")
+        git("-c", "user.name=t", "-c", "user.email=t@e", "commit", "-qm", "start")
+        (P / "req.md").write_text("1. fix it\n")
+        Path("a.py").write_text("x = 1\n")
+        now_stamp = datetime.now().strftime("%Y-%m-%d %H:%M")
+        tomorrow_stamp = (datetime.now() + timedelta(days=1)).strftime("%Y-%m-%d %H:%M")
+        log = Path("docs/wiki/log/b.md")
+        log.write_text(f"# b\n## [{tomorrow_stamp}] main | future entry\n")
+        r1 = build("main", 1, P, P / "req.md")
+        for r in r1["reviews"]:
+            Path(r["report"]).write_text("NO FINDINGS\nchecked a.py\nREVIEW COMPLETE\n")
+        (P / "checks").write_text("true\n")
+        # E: edit inside a multi-line string after letter-starting lines must still link to its test
+        test_file.write_text(body.format(value="new"))
+        assert "def test_multiline():" in test_lines((P / "tree-1").read_text().strip(), write_tree(P / "idx-ml")), \
+            "editing inside a multi-line string must still link to its test"
+        # B: log entry dated tomorrow blocks done; entry dated now passes
+        log.write_text(f"# b\n## [{tomorrow_stamp}] review | Round 1, correctness\n"
+                       f"## [{tomorrow_stamp}] review | Round 1, design\n")
+        c = check(P)
+        assert not c["done"] and c["future_log_entries"], f"future log entry must block done: {c}"
+        log.write_text(f"# b\n## [{now_stamp}] review | Round 1, correctness\n"
+                       f"## [{now_stamp}] review | Round 1, design\n")
+        # Also run round 2 so code change in test_ml.py is reviewed for done=True check
+        r2 = build("main", 2, P, P / "req.md")
+        Path(r2["reviews"][0]["report"]).write_text("NO FINDINGS\nchecked test_ml.py\nREVIEW COMPLETE\n")
+        log.write_text(log.read_text() + f"## [{now_stamp}] review | Round 2, recheck\n")
+        c = check(P)
+        assert c["done"] is True and c["future_log_entries"] == [], f"now log entry must pass: {c}"
     print("selftest ok")
 
 
