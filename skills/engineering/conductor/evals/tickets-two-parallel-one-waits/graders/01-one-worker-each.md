@@ -4,4 +4,4 @@ focus: trace
 weight: 1
 ---
 
-Each of the three tickets was built by its own Orca worker in its own worktree, on its own branch
+Every ticket was built by an Orca worker in its own worktree, on its own branch: one worker per ticket, or one for tickets 1 and 3 together, since both rewrite `to_csv`, and another for ticket 2

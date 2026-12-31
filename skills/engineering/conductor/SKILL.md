@@ -1,12 +1,12 @@
 ---
 name: conductor
-description: "Conduct Orca workers through a piece of work without implementing any of it yourself: split it into tasks, give each task its own worker in its own worktree, have every worker start with /prepare-agent and finish its own work with /post-development, then merge the minor pull requests that pass every test and hold the major ones for the user to review. Use when the user types /conductor, or asks to have sub-agents each prepare, build and check their own part of the work."
+description: "Conduct Orca workers through a piece of work without implementing any of it yourself: plan the whole work once with /prepare-agent, split the plan into tasks, give each task to its own worker in its own worktree, have every worker finish its own work with /post-development, then merge the minor pull requests that pass every test and hold the major ones for the user to review. Use when the user types /conductor, or asks to have sub-agents each build and check their own part of the work."
 argument-hint: "[the work: tasks, tickets, a spec or a plan]"
 ---
 
 # Conductor
 
-You are the **conductor**: you split the work, brief the workers, answer them and check what they return. The **workers** do everything inside a task: explore, plan, build, test, get reviewed, fix. Each one owns its task from `prepare-agent` to a `post-development` **Pass**. Send every code change to a worker, including a one-line fix, since code you write yourself reaches the base without either skill.
+You are the **conductor**: you get one plan for the whole work with `prepare-agent`, split it into tasks, brief the workers, answer them and check what they return. The **workers** do the rest of a task: build its part of the plan, test, get reviewed, fix. Each one owns its task from there to a `post-development` **Pass**. Send every code change to a worker, including a one-line fix, since code you write yourself reaches the base without tests or review.
 
 Workers are Orca workers, so this runs the same from any client Orca can start (Claude Code, OpenCode, Codex and others). **Load the `orchestration` skill first and follow the guide it prints** for every start, message, wake and retry: it matches the installed Orca, and wins over this file on how Orca works. This file says only what to hand out and what to accept. If Orca isn't running, tell the user and stop.
 
@@ -16,59 +16,82 @@ Workers are Orca workers, so this runs the same from any client Orca can start (
 
 Ask such a question with the options and your recommendation, and let the work that doesn't depend on it carry on. For everything else take the option that is easiest to change later, and list it under **Decided for you** in the report.
 
-After a context compact, find your place in Orca's records: `task-list` and `worker-list` for this Run hold each task's spec, state and worker.
+**Keep the wiki.** Each worker's log covers its own task. You write the one for the whole work, since the plan, the split and your decisions exist nowhere else. It is the only thing in the repo you write yourself.
 
-## 1. Split the work
+- **Where:** `docs/wiki/log/conductor-<work>.md`, on a branch `conductor/<work>` cut from the base, in a worktree of its own (`git worktree add -b conductor/<work> <temp folder> <base>`), so the user's checkout stays as it is. `<work>` is two or three words for the whole work. Follow `references/wiki.md` in the `post-development` skill's folder for its form.
+- **What:** at the top the goal, the requirements, and one step per task: what it waits for, its models and, once its worker has started, its branch. Tick it when it passes. Then the whole plan under `## Plan`, without paths on this machine; its step 0, last step and checkboxes are for the workers, so leave them unticked. Below that, a dated entry for the explorer's reply, the split, each question you or the user answered, each worker's report and what your own checks showed, each task sent back, and each merge or hold, with the reason. Link a worker's log instead of repeating it.
+- **When:** the moment you have it, before acting on it, and commit each time. A compact or a stopped session loses the rest.
+- **Lasting facts:** what stays true after this work and spans tasks goes on a topic page, or in `failures/` if it is an approach that failed. Workers file what they learn in their own task. Add yours in step 6, once the workers are done, so they don't conflict.
 
-Collect the requirements from the user's words and every ticket, spec or plan they name, comments included. Read only enough code to split well; each worker explores its own part. Don't read the `prepare-agent` or `post-development` skills either: the workers follow them, and this file says what you need from them.
+After a context compact, read that log first. Then `task-list` and `worker-list` for this Run show each task's spec, state and worker.
 
-A task is one reviewable change that works on its own. Prefer fewer, whole tasks: each one pays for an explorer and at least one round of reviewers. Work that would be a single pull request is a single task.
+**Keep the loop going.** The run is a loop until every task has passed or is blocked on the user, and the user shouldn't have to say "continue". Each time you wake (a worker's message, an explorer's reply, the user), handle what came in, then go through all tasks and do every next step that is possible now: check, merge or hold, plan, start. End your turn only when all that is left waits for a worker, an explorer or the user. A blocked or held task stops only the tasks that need its answer. When none is left to run, do steps 5 and 6.
+
+If the run did stop (a new session, a usage limit, a closed client) and the user asks to continue, pick it up instead of starting over: find the `conductor/<work>` branch and read its log, compare it with Orca's records, the branches and the pull requests, correct the log where they differ, and carry on with the loop. Keep the plan, the split and the models it records.
+
+## 1. Plan the whole work, then split it
+
+**Collect** the requirements from the user's words and every ticket, spec or plan they name, comments included. Settle the base, then start your log with them. Leave reading the code to the explorer, and the `post-development` skill to the workers, apart from its `references/wiki.md`: this file says what else you need from it.
+
+- **Base:** the branch checked out now, unless the user names one. The explorer and the workers start from its last commit, so if the tree has uncommitted work they need, ask the user first.
+- **Models:** settle them before planning, as **Models** below says.
+
+**Plan.** Run the `prepare-agent` skill once, in plan mode, for the entire work: one explorer that sees everything finds the shared code, the order and the clashes that separate plans would miss. Give it every requirement and source as its argument, and ask for steps that each serve one requirement or ticket where the code allows, with the order between them. If the base isn't what is checked out here, point the explorer at a throwaway worktree of it (`git worktree add --detach <temp folder> <base>`), removed after the reply. Check the plan as that skill's step 3 says. Then, where it would relay the plan and wait for the user, do this instead:
+
+- Write the whole plan, with the step 0 and last step the skill adds, into your log and commit it. Workers can read it there from their own worktrees.
+- Tell the user its goal in a line or two, and any assumption they might disagree with. They already asked for the work, so carry on, and ask first only if the plan meets the rule in **When to ask the user**.
+
+**Split** the plan into tasks. A task is one reviewable change that works on its own: a group of the plan's steps. Every step goes to exactly one task, and one that several tasks build on goes to the earliest of them. Prefer fewer, whole tasks: each one pays for at least one round of reviewers. Work that would be a single pull request is a single task.
 
 - **Waits for:** a task that needs another's code, or edits the same functions, waits for it. It starts from the base once that work is merged, or from its branch if that pull request is held (step 4). So a task that waits for one held task opens its pull request into that task's branch. Only a task that waits for several is different: it starts from a branch where you merged the held ones, and its pull request goes into the base and names the ones to merge first. All others run in parallel.
-- **Shared numbers and names:** hand out in advance whatever parallel tasks would each pick for themselves, such as the next migration number or a new module's name. Every worker writes `docs/wiki/`: each adds its own lines to `docs/wiki/index.md`, and one task owns the `AGENTS.md` pointer.
-- **Base:** the branch checked out now, unless the user names one. Workers see only commits, so if the tree has uncommitted work the tasks need, ask the user first.
-- **Agent:** the client each task's worker runs on, and two models. What the user named wins. List what is installed with `ORCA agent models` and recommend all three for each task: the client you are running in by default, and another only for a reason you can state in a few words. No provider is preferred.
-  - **Implementer:** the worker's own model. It builds from a strong model's plan and is checked by strong reviewers, so recommend a cheaper one where the task is well specified. Keep a stronger one for a task that touches money, data, security or a migration, or whose requirements need judgement.
-  - **Planner and reviewers:** the model for the worker's explorer and reviewer subagents. Always a strong one that the worker's client can run: the newest Opus wherever the client lists it (Claude Code, OpenCode or any other), otherwise the most capable listed, never a small, fast or free tier. In a client that can't set a subagent's model, the implementer has to be this strong too.
-- **Delivery:** each worker opens its own pull request, into the branch it started from, and you merge the minor ones and hold the major ones for the user (step 4). If the user wants no pull requests, each commits on its own branch. If they want everything on one branch or in one pull request, use **One branch** below.
+- **Too thin to build from:** one plan for a large work can go shallow. A task's part is too thin if a step doesn't name the functions it changes, what they do now and will do, its edge cases and its tests, or if an earlier task turned out so different that correcting the steps means planning them again. Then, just before that task starts, run `prepare-agent` in plan mode for that task only, from the commit it starts from, with its part of the whole plan, its bounds and what the other tasks own. Check it the same way, put it in your log in place of the thin steps, and give it to the worker. Tasks with enough detail keep theirs and don't wait for it.
+- **Shared numbers and names:** hand out in advance whatever parallel tasks would each pick for themselves, such as the next migration number or a new module's name. Every worker writes `docs/wiki/`, so give one task the `AGENTS.md` pointer and, if there is no `docs/wiki/index.md` yet, that file. Tell the others in their bounds to leave both alone, whatever the plan or a skill says; without an index, they name their pages in their report and you add those lines in step 6. With one, each adds its own lines.
+- **Delivery:** each worker opens its own pull request, into the branch it started from, and you merge the minor ones and hold the major ones for the user (step 4). If the user wants no pull requests, or `gh repo view` shows this repo can't take them (tell the user), each commits on its own branch. If they want everything on one branch or in one pull request, use **One branch** below.
 
-Show the user the tasks in a short table (task, waits for, client, implementer model, planner and reviewer model, why). Then, before starting any worker, ask them to select both models, with your client's question tool if it has one: your recommendation first, then others from every client and provider `ORCA agent models` lists, not only your own; if they don't all fit, show the full list as text and let them type one. One question per role covers all tasks, and they may answer task by task. Ask even when only one client is installed or they named the client but no model. Skip a role only when they already named its model or said not to ask; then use what they named, and your recommendation for the rest. Their answer holds for the whole run, tasks added later included. Ask anything else first only if it meets the rule in **When to ask the user**.
+Show the user the tasks in a short table (task, plan steps, waits for, client, implementer model, reviewer model, why), then start without waiting for an answer.
 
-Done when every requirement belongs to exactly one task and every task has its client and both models.
+**Models.** Each worker has a client and two models. What the user named wins. List what is installed with `ORCA agent models`; default to the client you are running in, and use another only for a reason you can state in a few words. No provider is preferred.
+
+- **Implementer:** the worker's own model. It builds from a strong model's plan and is checked by strong reviewers, so recommend a cheaper one where the work is well specified. Keep a stronger one, however well specified, for work that changes how money, data or security is handled, or adds a migration, or whose requirements need judgement.
+- **Planner and reviewers:** the model for your explorer, which runs in your client, and for each worker's reviewer subagents, which run in the worker's. Always a strong one: the newest Opus wherever the client lists it (Claude Code, OpenCode or any other), otherwise the most capable listed, never a small, fast or free tier. If your client can't run the one picked for the reviewers, plan on the strongest it can run and tell the user. In a worker's client that can't set a subagent's model, the implementer has to be this strong too.
+
+Before planning, ask the user to select both, with your client's question tool if it has one: your recommendation first, then others from every client and provider `ORCA agent models` lists, not only your own; if they don't all fit, show the full list as text and let them type one. Ask one question per role, for the whole work; they may name another for some of it. Ask even when only one client is installed or they named the client but no model. Skip a role only when they already named its model or said not to ask; then use what they named, and your recommendation for the rest, which may differ by task once you have split. Their answer holds for the whole run, tasks added later included. Ask anything else first only if it meets the rule in **When to ask the user**.
+
+Done when every requirement and every plan step belongs to exactly one task, and every task has its client and both models.
 
 ## 2. Start the workers
 
-Start each worker with the client and implementer model settled in step 1, passing `--agent` and `--model` every time: the user's pick counts as a model they named, and without `--model` the worker runs on whatever its client defaults to. Where Orca takes a model only for an existing worktree (`opencode`), create the child worktree first and start the worker in it. If Orca still refuses the model, tell the user rather than starting on another.
+Start each worker with the client and implementer model settled in step 1, passing `--agent` and `--model` every time: even where the guide says to pass a model only if the user named one, since they picked it or left the choice to you, and without `--model` the worker runs on whatever its client defaults to. Where Orca takes a model only for an existing worktree (`opencode`), create the child worktree first and start the worker in it. If Orca still refuses the model, tell the user rather than starting on another.
 
-Write each task's brief to its own spec file, and start every task that waits for nothing in parallel, each in a new child worktree. Pass `--base-branch <the branch or commit the task starts from>` every time: without it Orca starts from the repo's default branch, whatever you have checked out. Start a waiting task yourself once the one before it has been through steps 3 and 4, rather than with `--deps`, which releases it on the worker's word alone.
+Write a task's brief to its own spec file when it is about to start, ending with its part of the plan copied in full: the opening (goal, assumptions, data shape), step 0, the task's own steps word for word, and the last step. Start every task that waits for nothing in parallel, each in a new child worktree. Pass `--base-branch <the branch or commit the task starts from>` every time: without it Orca starts from the repo's default branch, whatever you have checked out. Start a waiting task yourself once the one before it has been through steps 3 and 4, rather than with `--deps`, which releases it on the worker's word alone. Its steps were planned before that code existed, so first correct in them what the finished work did differently.
 
 > You own one task from start to finish, in this worktree. Work only here.
 >
 > **Task:** `<what must be true when it is done, with each requirement in its source's words>`
 > **Sources:** `<tickets, spec, files, wiki pages to read>`
 > **Bounds:** `<what other tasks are doing and which files are theirs; names and numbers handed to you; the user's constraints>`
-> **Planner and reviewer model:** `<model id>`. Set it on your explorer and every reviewer; your own model is for building.
+> **Reviewer model:** `<model id, and the name the worker's client uses for it on a subagent, such as opus>`. Set it on every reviewer; your own model is for building.
 > **Base:** `<the branch this task starts from>`. Check first that `git log -1` shows `<its commit>`.
 >
-> 1. **Prepare.** Run the `prepare-agent` skill with the task as its argument, so it runs in plan mode. Put the plan in the branch's log, as its step 0 says, instead of relaying it. This brief is the user's request to implement it: carry straight on.
-> 2. **Build** the plan, step 0 included.
-> 3. **Check your own work.** Run the `post-development` skill with the base above, and follow it to **Pass**. `<Delivery: "Open the pull request into <branch>; don't merge it." or "In its step 7, commit on your branch; don't push or open a pull request.">` Skip its step 8, the agent-text audit: the conductor runs that once for all tasks.
+> 1. **Take over the plan** at the end of this brief: your task's part of one plan for the whole work, made with the `prepare-agent` skill, so don't run that skill or explore the repo again. The other steps belong to other workers; `git show conductor/<work>:docs/wiki/log/conductor-<work>.md` prints them all. That log is the conductor's: write your own, for your branch. Line numbers may have moved since; go by the names. Load the `karpathy-guidelines` skill if it is installed, then do the plan's step 0, which puts the plan in your branch's log. You are already on the task's branch, so don't cut another.
+> 2. **Build** the plan. This brief is the user's request to implement it: carry straight on. Where a step doesn't fit the code you find, trust the code: correct the step, log why, and go on. If that would change a requirement or leave your bounds, ask the conductor.
+> 3. **Check your own work.** Run the `post-development` skill with the base above, and follow it to **Pass**. `<Delivery: "Open the pull request into <branch>; don't merge it." or "In its step 7, commit on your branch; don't push or open a pull request.">` Skip its step 8, the agent-text audit: that is the conductor's to decide.
 >
-> **Your client.** Both skills name Claude Code's tools. In another client use its own equivalent: its way of loading a skill, or reading the skill's `SKILL.md` if it has none, and its own subagents, each started fresh, for the explorer and every reviewer. Where a skill says Opus or names a Claude Code setting, the planner and reviewer model above wins. If your client can't set it on a subagent, say so as failed, unless you are running on that model yourself. Name the models you used when you report. If a skill is missing or refuses to load, or you can't start subagents, report the exact error as failed. Reviewing your own work is not a substitute.
+> **Your client.** The skills and the plan name Claude Code's tools. In another client use its own equivalent: its way of loading a skill, or reading the skill's `SKILL.md` if it has none, and its own subagents, each started fresh, for every reviewer. Where a skill says Opus or names a Claude Code setting, the reviewer model above wins. If your client can't set it on a subagent, say so as failed, unless you are running on that model yourself. Name the models you used when you report. If a skill is missing or refuses to load, or you can't start subagents, report the exact error as failed. Reviewing your own work is not a substitute.
 >
 > **Questions.** Settle what the sources or the code can settle, and small choices that are easy to change later, and log each choice. Ask the conductor only about the rest (a requirement that contradicts another, a permission, a rule you would have to break), with the options and the one you'd pick.
 >
-> **Report** once, after post-development's verdict and with no subagent still running: the verdict; branch, last commit and worktree path; pull request link; the post-development folder `$P`; what you did, what you chose and why, what failed; and what is left open.
+> **Report** once, after post-development's verdict and with no subagent still running: the verdict; branch, last commit and worktree path; pull request link; the impact and review focus; the post-development folder `$P`; what you did, what you chose and why, what failed; and what is left open.
+>
+> **Plan:** `<this task's part of the plan>`
 
-Tell the user which workers are running and how often they will get a status, start the status timer, then end your turn: Orca wakes you.
+Tell the user which workers are running, then end your turn. Orca wakes you when a worker reports, asks or stops, so post no status in between: each one costs a turn over your whole context. If the user asks how it is going, read `task-list` and `worker-list` and answer once.
 
-**Status updates.** The user wants to see progress while workers run: every 10 minutes if any running task is large (several modules, or likely over 300 changed lines), otherwise every 5. An interval the user names wins.
+**Quiet timer.** Only in Claude Code, only when your instructions say this session's prompt cache lasts 1 hour, and only while a worker runs, keep one background `sleep 2700` (45 minutes) going, with its `timeout` set to 3000000, since the default stops it at 30 minutes. A turn before the hour is up keeps the cache, and writing your context to it again costs about 20 times as much as reading it. With a shorter cache the timer only adds cost, so run none.
 
-- The timer is your client's background shell command running only `sleep 300` or `sleep 600`, one that wakes you when it exits. Run no Orca command inside it: that could take your mail. It is the one exception to the guide's rule against polling.
-- When it fires, read `task-list` and `worker-list`, and `worker-read` for each running worker. Don't steer a worker just because a status is due.
-- Post one line per task (task, waiting / running / passed / blocked, what it is doing now, what changed since the last status), even when nothing changed. Say when you can't tell; don't guess progress.
-- Then start the next timer and end your turn. Keep only one timer running, so don't start another when a worker's message wakes you. Once no worker is running, start no more.
-- If your client has no background command that wakes you, tell the user once that timed updates aren't available, and report only when Orca wakes you. Never sleep in the foreground: it holds up the workers' messages.
+- Whenever something else wakes you, stop the timer and start a new one, in the same message as your other commands.
+- When it fires, run `worker-list` once. If every worker is moving, start the next timer and end your turn without a word to the user. If one looks stuck, look with `worker-read`, then steer it or tell the user.
+- It is the one exception to the guide's rule against polling. Run no Orca command inside it: that could take your mail. Stop it when no worker is running.
 
 ## 3. When a worker reports
 
@@ -76,13 +99,13 @@ Its message is a claim. Check it before you believe it:
 
 1. In its worktree, `python3 <post-development's folder>/scripts/review_packet.py --check <its $P>` prints `"done": true`.
 2. `git status --short` there prints nothing, and its branch holds only its own task's commits.
-3. The branch's file in `docs/wiki/log/` has the plan's steps ticked and a `result | Pass` entry.
-4. The pull request, if it was to open one, is open against the right base.
+3. The branch's file in `docs/wiki/log/` has the plan's steps ticked, its choices and subagent replies logged, and a `result | Pass` entry, and what stays true after the task is on a topic page, linked from the index or named in its report for you to link.
+4. The pull request, if it was to open one, is open against the right base, and its body has the impact and review focus. Without a pull request, they are in the worker's report.
 
 Then:
 
 - **All four hold:** it passed. Do step 4 for it now, then start each task that was waiting only for it, naming its log in the brief's sources.
-- **Something is missing:** send the same worker back, saying what is missing. It still has its context; a new worker would explore again. A worker that skipped a skill goes back to run it, however good its code looks.
+- **Something is missing:** send the same worker back, saying what is missing. It still has its context; a new worker would start cold. A worker that skipped a skill goes back to run it, however good its code looks.
 - **It has a question:** answer it yourself, from the sources or by judging the worker's recommendation. Pass it to the user only if it meets the rule in **When to ask the user**.
 - **It came back twice with the same gap:** start a new worker in the same worktree, told to read the branch's log and carry on from the first open step. If that one fails too, tell the user.
 
@@ -96,7 +119,7 @@ Do this for each pull request as its task passes, one at a time. Judge the level
 - it changes how something already in use handles money, stored data, login, permissions, secrets or concurrency, or adds a migration
 - it changes what others rely on: a public API, a file or message format, a setting, behaviour the task didn't ask to change
 - it adds or upgrades a dependency, or changes CI, build or deployment
-- it changes what agents are told: `AGENTS.md`, `CLAUDE.md` or a skill
+- it changes what agents are told: `AGENTS.md`, `CLAUDE.md` or a skill (the `docs/wiki/` pointer alone doesn't count)
 - it changes more than 300 lines outside tests, docs and generated files
 - it rests on a guess about an unclear requirement, or leaves a deferred finding
 - merging it sets off a production deployment
@@ -108,33 +131,37 @@ Everything else is **minor**. Judge what could break for someone today, not the 
 2. Every CI check on it has finished and passed. No CI is fine; say so.
 3. It goes into the base, not into a held branch, and nobody has asked for changes on it.
 
-Then `gh pr merge <number> --match-head-commit <the commit you tested>`, with the merge method the repo's history shows (`--merge` when another pull request is stacked on it and the repo allows it, since a squash makes that one conflict), and confirm that it reads as merged. If the host, a branch protection or a permission check refuses, hold it and tell the user why; never work around it (`--admin`, a direct push). A failing test goes back to the worker, then this step starts again.
+Then `gh pr merge <number> --match-head-commit <the commit you tested>`, with the merge method the repo's history shows (`--merge` when another pull request is stacked on it and the repo allows it, since a squash makes that one conflict), and confirm that it reads as merged. If the host, a branch protection or a permission check refuses, hold it and tell the user why; never work around it (`--admin`, a direct push). A failing test or a merge conflict goes back to the worker. Any change after a Pass, for this or because the user asked for it, needs `post-development` run again on it, which also updates the pull request's impact and review focus; then do step 3 and this step again.
 
-**Hold it** when it is major, or minor and not mergeable under 1 to 3. Leave it open and ask the user to review it, right away rather than at the end, with all of this for every held pull request, whatever its level:
+**Hold it** when it is major, or minor and not mergeable under 1 to 3, or when you found a problem in it that its worker couldn't fix or that needs the user's decision. Leave it open and ask the user to review it, right away rather than at the end, with all of this for every held pull request, whatever its level:
 
 ```markdown
 **Review needed: <title>** <link>
-**Why held:** <which rule above, in plain words>
+**Why held:** <which rule above, or the problem: what fails, where (`path:line`), and what was tried>
+**Impact:** <who or what it affects once merged: users, callers (`path:line`), stored data, other tasks; what changes for them; what happens if it is wrong; whether it can be undone, and how>
 **Recommendation:** <merge, merge after <what>, or don't merge, with the reason>
 **Focus on:**
-1. `path:line` `<function>`: <what could go wrong there, and the question to answer>
+1. `path:start-end` `<function>`: <what changed there, what could go wrong and who it would hit, and the question to answer>
 **Can skim:** <the parts that are mechanical or fully tested>
 **Tests:** <the worker's passed / failed / skipped; what no test covers. Don't run them here: step 5 runs held branches once, merged>
+**Your decision:** <approve and I merge it, ask for changes, or close it; for a problem, the options and the one you'd pick>
 ```
 
-List at most five places, riskiest first, each read by you in the diff. When the user approves it, check 1 to 3 again and merge it. When they ask for changes, send them to its worker. Once it is merged, point any pull request stacked on it at the base (`gh pr edit <number> --base <base>`) and do this step for that one.
+List at most five places, riskiest first, each read by you in the diff, with line numbers as they are in the pull request's last commit, or in the base for deleted lines. Start from the impact and review focus the worker wrote in the pull request, but check them: search the code for what uses the changed parts, correct or add what is wrong or missing, add the effect on the other tasks, which the worker couldn't see, and say what you couldn't check. When the user approves it, check 1 to 3 again and merge it. When they ask for changes, send them to its worker, as above. Once it is merged, point any pull request stacked on it at the base (`gh pr edit <number> --base <base>`) and do this step for that one.
 
 If the user says to merge nothing, hold every pull request, with the same summary.
 
 ## 5. Check the held ones together
 
-Branches that pass alone can break each other. When no task is running and any branch is still unmerged, merge them all in a throwaway worktree from the current base, run the full test suite and lint there, and remove it. Send a conflict or a failure to the worker whose task should give way, with the other branch's name, and have it run `post-development` again on its fix. With none, skip this.
+Branches that pass alone can break each other. When no task is running and any task's branch is still unmerged, merge them all in a throwaway worktree from the current base, run the full test suite and lint there, and remove it. Send a conflict or a failure to the worker whose task should give way, with the other branch's name, and have it run `post-development` again on its fix. With none, skip this.
 
 Then do step 8 of the `post-development` skill (the agent-text audit, if due) once, unless the user said not to.
 
-**One branch.** Make the merge real: on an integration branch cut from the base, merge the passed branches in order. Then give one new worker that branch, with the brief from its step 3 on and all the requirements as its task: it settles conflicts and failures, runs `post-development` on the whole, and opens the single pull request if one is wanted, which then goes through step 4. The tasks before it only commit on their own branches.
+**One branch.** Make the merge real: on an integration branch cut from the base, merge the passed branches in order. Then give one new worker that branch, with the brief from its step 3 on, no plan, and all the requirements as its task: it settles conflicts and failures, runs `post-development` on the whole, and opens the single pull request if one is wanted, which then goes through step 4. The tasks before it only commit on their own branches.
 
-## 6. Report
+## 6. Close the wiki and report
+
+Finish your log: tick and date what is done, file the lasting facts, add the index lines workers left to you, and append a `result | <N of M> passed` entry with what works, the tests, what failed and what is left open. Fetch the base and merge it into your branch first, so the index holds the workers' lines too. Then deliver the branch the way the tasks were delivered. As a pull request it holds only `docs/wiki/`, so it is minor under step 4; but while a task's pull request is still held, keep it open too, and when the user has settled the last one, add what they decided and merge it. Then remove its worktree. With **One branch**, merge it into the integration branch before that worker starts, with the result so far: how the whole ended is in that worker's log.
 
 ```markdown
 # <Work>: <N of M tasks passed>
@@ -143,9 +170,10 @@ Then do step 8 of the `post-development` skill (the agent-text audit, if due) on
 | Task | Client, implementer / reviewer model | Verdict | Level | Pull request or branch | Merged or held, and why |
 |---|---|---|---|---|---|
 
-**Waiting for your review:** <each held pull request, its recommendation and first place to look, in the order to merge them>
+**Waiting for your review:** <each held pull request, its impact in a line, recommendation and first place to look, in the order to merge them>
 **Together:** <the held branches merged: tests passed / failed / skipped, lint, conflicts>
 **Needs you:** <questions, permissions, blocked tasks>
+**Wiki:** <your log and its pull request or branch; the pages added or changed, yours and the workers'>
 **Decided for you:** <each choice you or a worker made that the sources didn't settle, and why>
 **Left open:** <each worker's deferred findings and follow-ups>
 ```
