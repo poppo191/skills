@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build the reviewers' packets for one review round. Run inside the repo:
 
-  review_packet.py <base> <round> <P> <requirements.md> [--risky]
+  review_packet.py <base> <round> <P> <requirements.md> [--risky] [--task-only]
 
 Snapshots the working tree (untracked files included, real index untouched) to
 <P>/tree-<round>, takes the diff (round 1: since the base; later rounds: since the
@@ -13,26 +13,44 @@ what the implementer or an earlier reviewer concluded tends to agree. Prints JSO
 reviewers' effort: the session's ($CLAUDE_EFFORT), one step up when the change is big
 or --risky (money, data integrity, security, concurrency, schema migrations). --risky
 in any round holds for every later round. Stops if a changed file's name says it may hold
-secrets, unless <P>/not-secret lists its path.
+secrets, unless <P>/not-secret lists its path. --task-only, when the brief says so, lets a finding
+from any round be deferred; like --risky it holds for every later round.
+
+  review_packet.py --prove <P> <finding id> '<command>'
+
+Runs the command in the repo and saves it, its output and exit status to <P>/proof-<id>.txt,
+which a rejected finding needs.
+
+  review_packet.py --verify <P>
+
+For an independent run of the change: copies the code as it is now to a new temp folder and
+writes <P>/verify-brief.md (requirements, diff, where the copy is) for a fresh subagent,
+which saves <P>/verify-report.md.
 
   review_packet.py --check <P>
+
+When the change holds code, it also runs each command in <P>/checks (one per line: the full
+test suite, lint). A --risky change also needs a passing verify report on this code.
 
 Says whether the work is done: the code is what the last round reviewed, every
 packet has its report saved as <P>/report-<review>-r<round>.md ending REVIEW COMPLETE,
 every report has its "review | Round <n>, <review>" entry in
 docs/wiki/log (where the repo has that folder), and every finding (F1, F2, ... in each report,
 plus any other id in the ledger) has a valid row in <P>/findings.tsv:
-<review>-r<round>-F<n> TAB fixed|fixed-no-test|rejected|deferred TAB evidence
-(deferred: recheck findings only). A fixed row must
+<review>-r<round>-F<n> TAB fixed|fixed-no-test|rejected|rejected-no-run|deferred TAB evidence
+(deferred: recheck findings only, or any with --task-only). A rejected row needs its --prove file unless its report
+marks it minor; rejected-no-run is for what nothing can run. A fixed row must
 name, in backticks, a test added or edited after that round's snapshot, and every test
 name it gives must be one. Prints JSON, with
-report_rows, the report's Findings and Final check rows, and the count of findings fixed, fixed-no-test, rejected, deferred and open, for the report, and
+report_rows, the report's rows for findings, the final check, the gate's commands and the
+independent run (also saved as a "## Gate" table to <P>/gate.md), the count of findings by status, and
 code_changed: false when the whole change is docs or text only.
 --selftest checks it on a throwaway repo.
 """
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -40,7 +58,7 @@ from pathlib import Path
 
 SMALL = 300  # changed lines below which two combined reviews do the job
 MANY_FILES = 10  # shortcut: size only, the skill adds risk areas (money, data, security) by judgement
-STATUSES = ("fixed", "fixed-no-test", "rejected", "deferred")
+STATUSES = ("fixed", "fixed-no-test", "rejected", "rejected-no-run", "deferred")
 EFFORTS = ["low", "medium", "high", "xhigh", "max"]
 # shortcut: by path only; a repo that reads .md or .txt files at runtime needs them treated as code
 DOCS = re.compile(r"\.(md|mdx|rst|txt|adoc)$|^docs/", re.I)
@@ -141,6 +159,39 @@ with the Write tool. Then reply with the single word: saved.
 """
 
 
+VERIFY_BRIEF = """Check that a finished code change works by running it. You did not write it, and you
+are not reviewing its code: use the changed behaviour the way its user would (run the command,
+call the function from a script, send the request, open the page) and compare what happens with
+each requirement, its error cases included. The existing tests passing is not evidence.
+
+- A copy of the code to run it in: {copy}
+  Work only there. Ignored files (dependencies, build output) are not in it: install them there.
+- The repository, read only: {repo}
+- Run nothing that deploys, or touches real data, money or an external service. If the change
+  can't be shown without that, or can't be run here, the verdict is INCONCLUSIVE.
+- Do not edit the code to make it work, and do not open .env or credential files.
+
+For each requirement write the commands you ran, each on a line starting "$ ", what they
+printed, and what the requirement expects. End the file with one of these lines:
+VERDICT: PASS
+VERDICT: FAIL
+VERDICT: INCONCLUSIVE
+
+Deliverable: write that to
+{report}
+Then reply with the single word: saved.
+
+## Requirements
+
+{requirements}
+
+## Diff
+
+{fence}diff
+{diff}{fence}
+"""
+
+
 def git(*args, env=None, stdin=None):
     return subprocess.run(["git", *args], check=True, capture_output=True, text=True, input=stdin,
                           env={**os.environ, **(env or {})}).stdout
@@ -230,6 +281,77 @@ def effort_for(big, risky):
     return EFFORTS[min(i + 1, len(EFFORTS) - 1)] if (big or risky) else EFFORTS[i]
 
 
+def prove(P, finding, command):
+    if not re.fullmatch(r"[\w-]+", finding):
+        sys.exit(f"not a finding id: {finding}")
+    run = subprocess.run(command, shell=True, cwd=repo_root(), stdin=subprocess.DEVNULL, text=True,
+                         errors="replace", stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    proof = f"$ {command}\n{run.stdout}\nexit {run.returncode}\n"
+    (Path(P) / f"proof-{finding}.txt").write_text(proof)
+    return proof
+
+
+def brief_verifier(P):
+    P = Path(P).resolve()
+    requirements = (P / "requirements.md").read_text().strip()
+    start = (P / "base").read_text().strip()
+    stop_on_secrets(start, P)
+    tree = write_tree(P / "idx-verify")
+    copy = Path(tempfile.mkdtemp(prefix="verify."))
+    env = {"GIT_INDEX_FILE": str(P / "idx-verify-copy")}
+    git("read-tree", tree, env=env)
+    git("-C", repo_root(), "checkout-index", "-a", f"--prefix={copy}/", env=env)
+    shutil.rmtree(copy / "docs/wiki/log", ignore_errors=True)  # it holds the implementer's conclusions
+    diff = git("diff", without_timeline(start, P / "idx-a"), without_timeline(tree, P / "idx-b"))
+    report, brief = P / "verify-report.md", P / "verify-brief.md"
+    report.unlink(missing_ok=True)  # a verdict on earlier code
+    brief.write_text(VERIFY_BRIEF.format(copy=copy, repo=repo_root(), report=report,
+                                         requirements=requirements, fence=fence(diff), diff=diff))
+    (P / "verify-tree").write_text(tree)
+    return {"brief": str(brief), "report": str(report), "copy": str(copy)}
+
+
+def verification(P, now):
+    """passed, or why the independent run doesn't count."""
+    report, tree = P / "verify-report.md", P / "verify-tree"
+    if not (report.exists() and tree.exists()):
+        return "missing"
+    changed = git("diff", "--name-only", tree.read_text().strip(), now, *NO_LOG).splitlines()
+    if any(not DOCS.search(f) for f in changed):
+        return "stale"
+    text = report.read_text()
+    lines = [x.strip() for x in text.splitlines() if x.strip()]
+    if not re.search(r"^\s*\$ \S", text, re.M):
+        return "no command shown"
+    return {"VERDICT: PASS": "passed", "VERDICT: FAIL": "failed"}.get(lines[-1], "inconclusive")
+
+
+def run_checks(P, now):
+    """(passed or why not, [(command, exit status)]). A pass is kept until something outside the log changes."""
+    listed = P / "checks"
+    rows = listed.read_text().splitlines() if listed.exists() else []
+    commands = [c.strip() for c in rows if c.strip() and not c.lstrip().startswith("#")]
+    if not commands:
+        return "missing", []
+    kept = P / "checks-passed.json"
+    if kept.exists():
+        old = json.loads(kept.read_text())
+        if old["commands"] == commands and not git("diff", "--name-only", old["tree"], now, *NO_LOG):
+            return "passed", [(c, 0) for c in commands]
+    results = []
+    for i, command in enumerate(commands, 1):
+        with (P / f"check-{i}.log").open("w") as log:
+            # shortcut: exit status only, so a skipped test passes here; the skill has the log read for skips
+            done = subprocess.run(command, shell=True, cwd=repo_root(), stdin=subprocess.DEVNULL,
+                                  stdout=log, stderr=subprocess.STDOUT)
+        results.append((command, done.returncode))
+    if any(code for _, code in results):
+        return "failed", results
+    # the tree after the run, so caches the commands leave behind don't force another one
+    kept.write_text(json.dumps({"tree": write_tree(P / "idx-checks"), "commands": commands}))
+    return "passed", results
+
+
 def check(P):
     P = Path(P).resolve()
     rounds = sorted(int(t.name[5:]) for t in P.glob("tree-[0-9]*"))
@@ -255,7 +377,7 @@ def check(P):
             start = (P / f"tree-{rnd}" if rnd else P / "base").read_text().strip()
             since[rnd] = test_lines(start, now)
         return since[rnd]
-    missing, incomplete, ids, saved = [], [], [], []
+    missing, incomplete, ids, saved, minor = [], [], [], [], set()
     for packet in sorted(P.glob("packet-*.md")):
         name = packet.stem[len("packet-"):]
         report = P / f"report-{name}.md"
@@ -269,6 +391,7 @@ def check(P):
         if not lines or lines[-1] != "REVIEW COMPLETE" or not (found or "NO FINDINGS" in text):
             incomplete.append(report.name)
         ids += found
+        minor |= {f"{name}-F{n}" for n in re.findall(r"^\W*F(\d+)\b\W*minor\b", text, re.M | re.I)}
     ledger = P / "findings.tsv"
     closed = {}
     for row in (ledger.read_text().splitlines() if ledger.exists() else []):
@@ -277,7 +400,7 @@ def check(P):
             ids.append(cells[0].strip())  # your own findings count and must close like the reviewers'
         if len(cells) < 3 or cells[1].strip() not in STATUSES or not cells[2].strip():
             continue
-        if cells[1].strip() == "deferred" and not cells[0].startswith("recheck-"):
+        if cells[1].strip() == "deferred" and not (cells[0].startswith("recheck-") or (P / "task-only").exists()):
             continue  # only a recheck can raise something outside what it was asked to judge
         cited = re.findall(r"`([^`]+)`", cells[2])
         tests = added(cells[0].strip())
@@ -285,22 +408,39 @@ def check(P):
         gone = [c for c in cited if re.fullmatch(r"test\w*", c, re.I) and c not in named]
         if cells[1].strip() == "fixed" and (not named or gone):
             continue  # a fix counts only with a test this change adds or edits
+        proven = cells[0].strip() in minor or (P / f"proof-{cells[0].strip()}.txt").exists()
+        if cells[1].strip() == "rejected" and not proven:
+            continue  # anything above minor is rejected only with a command that was run
         closed[cells[0].strip()] = cells[1].strip()
     open_ = [i for i in ids if i not in closed]
     unlogged = unlogged_reviews(P, now, saved)
-    out = {"done": reviewed and not (missing or incomplete or open_ or unlogged), "reviewed": reviewed,
+    code_changed = any(not DOCS.search(f) for f in
+                       git("diff", "--name-only", (P / "base").read_text().strip(), now).splitlines())
+    clean = reviewed and not (missing or incomplete or open_ or unlogged)
+    checks, results, verified = "not needed", [], "not needed"
+    if code_changed:
+        checks, results = run_checks(P, now) if clean else ("not run yet", [])
+        verified = verification(P, now) if (P / "risky").exists() else "not needed"
+    done = clean and checks in ("passed", "not needed") and verified in ("passed", "not needed")
+    out = {"done": done, "reviewed": reviewed,
            "missing_reports": missing, "incomplete_reports": incomplete, "open_findings": open_,
-           "unlogged_reviews": unlogged,
+           "unlogged_reviews": unlogged, "checks": checks, "verification": verified,
            "untested_fixes": [i for i in ids if closed.get(i) == "fixed-no-test"],
+           "unrun_rejections": [i for i in ids if closed.get(i) == "rejected-no-run"],
            "deferred": [i for i in ids if closed.get(i) == "deferred"],
            "counts": {k: sum(closed.get(i) == k for i in ids) for k in STATUSES}
            | {"open": len(open_)},
-           "code_changed": any(not DOCS.search(f) for f in
-                               git("diff", "--name-only", (P / "base").read_text().strip(), now).splitlines())}
+           "code_changed": code_changed}
     untested = ", ".join(out["untested_fixes"]) or "none"
+    unrun = ", ".join(out["unrun_rejections"]) or "none"
+    ran = "; ".join(f"`{c}` exit {code}" for c, code in results).replace("|", "\\|")
     out["report_rows"] = ["| Findings | " + ", ".join(f"{n} {k}" for k, n in out["counts"].items()) + " |",
-                          f"| Final check | done: {str(out['done']).lower()}, reviewed: {str(reviewed).lower()}, "
-                          f"open findings: {', '.join(open_) or 'none'}, untested fixes: {untested} |"]
+                          f"| Final check | done: {str(done).lower()}, reviewed: {str(reviewed).lower()}, "
+                          f"open findings: {', '.join(open_) or 'none'}, untested fixes: {untested}, "
+                          f"rejected without a run: {unrun}, deferred: {', '.join(out['deferred']) or 'none'} |",
+                          f"| Gate commands | {checks}{': ' + ran if ran else ''} |",
+                          f"| Independent run | {verified} |"]
+    (P / "gate.md").write_text("\n".join(["## Gate", "", "| Check | Result |", "|---|---|", *out["report_rows"], ""]))
     if skipped:
         out["no_round_needed"] = "only text changed since a round with no blocker or should-fix finding"
     if not reviewed:
@@ -329,7 +469,7 @@ def fence(text):
     return "`" * max(3, longest + 1)
 
 
-def build(base, rnd, P, requirements, risky=False):
+def build(base, rnd, P, requirements, risky=False, task_only=False):
     P, rnd = Path(P).resolve(), int(rnd)
     root = Path(git("rev-parse", "--show-toplevel").strip()).resolve()
     if P == root or root in P.parents:  # an empty $P resolves to the folder the command ran in
@@ -337,9 +477,12 @@ def build(base, rnd, P, requirements, risky=False):
     if risky:
         (P / "risky").write_text("set\n")
     risky = (P / "risky").exists()
+    if task_only:
+        (P / "task-only").write_text("set\n")
     req = Path(requirements).read_text()
     if not req.strip():
         sys.exit("requirements file is empty: write the requirements first")
+    (P / "requirements.md").write_text(req)  # --verify reads it here
     if rnd == 1:
         start = git("merge-base", base, "HEAD").strip()
         (P / "base").write_text(start)
@@ -483,12 +626,12 @@ def selftest():
         (P / "report-design-r1.md").write_text("NO FINDINGS\nchecked a.py\nREVIEW COMPLETE\n")
 
         def ledger(f1):
-            (P / "findings.tsv").write_text(f"correctness-r1-F1\t{f1}\ncorrectness-r1-F2\trejected\tno caller\n")
+            (P / "findings.tsv").write_text(f"correctness-r1-F1\t{f1}\ncorrectness-r1-F2\trejected-no-run\tno caller\n")
             return check(P)
 
         assert ledger("fixed\t`test_old`")["open_findings"] == ["correctness-r1-F1"], "a test from before the review proves nothing"
         Path("tests/test_a.py").write_text("def test_old():\n    pass\n\n\ndef test_x():\n    assert 1\n")  # the fix's test
-        (P / "findings.tsv").write_text("correctness-r1-F1\tfixed\t`test_x` fails before\ncorrectness-r1-F2\trejected\t\n")
+        (P / "findings.tsv").write_text("correctness-r1-F1\tfixed\t`test_x` fails before\ncorrectness-r1-F2\trejected-no-run\t\n")
         assert check(P)["open_findings"] == ["correctness-r1-F2"], "a row without evidence stays open"
         assert ledger("fixed\t`test_nope` passes")["open_findings"] == ["correctness-r1-F1"], "a test not in the change"
         assert ledger("fixed\ttest_x passes")["open_findings"] == ["correctness-r1-F1"], "cite the test in backticks"
@@ -497,21 +640,46 @@ def selftest():
         assert ledger("fixed\t`test_x` and `refund(5)`")["open_findings"] == [], "other code may be cited too"
         c = ledger("fixed-no-test\treworded the doc")
         assert c["untested_fixes"] == ["correctness-r1-F1"], c
-        assert c["counts"] == {"fixed": 0, "fixed-no-test": 1, "rejected": 1, "deferred": 0, "open": 0}, c
+        assert c["counts"] == {"fixed": 0, "fixed-no-test": 1, "rejected": 0, "rejected-no-run": 1, "deferred": 0, "open": 0}, c
         (P / "findings.tsv").write_text("correctness-r1-F1\tfixed-no-test\treworded the doc\n"
-                                        "correctness-r1-F2\trejected\tno caller\n"
+                                        "correctness-r1-F2\trejected-no-run\tno caller\n"
                                         "user-1\trejected\t2.5% of 1000 is 25\nuser-2\tfixed\tno test named\n")
+        assert check(P)["open_findings"] == ["user-1", "user-2"], "a rejection without a run stays open"
+        assert "exit 3" in prove(P, "user-1", "echo 25; exit 3")
         c = check(P)
-        assert c["counts"] == {"fixed": 0, "fixed-no-test": 1, "rejected": 2, "deferred": 0, "open": 1}, "own rows are counted"
+        assert c["counts"] == {"fixed": 0, "fixed-no-test": 1, "rejected": 1, "rejected-no-run": 1, "deferred": 0, "open": 1}, "own rows are counted"
         assert c["open_findings"] == ["user-2"] and not c["done"], "an own row must close like any other"
+        assert ledger("rejected\tno caller")["open_findings"] == [], "a minor finding is rejected with a reason"
+        report = P / "report-correctness-r1.md"
+        was = report.read_text()
+        report.write_text(was.replace("F1 [minor]", "F1 [should-fix]"))
+        assert check(P)["open_findings"] == ["correctness-r1-F1"], "above minor, a reason is not enough"
+        report.write_text(was)
         Path("tests/test_a.py").write_text("def test_old():\n    assert 2\n\n\ndef test_x():\n    assert 1\n")
         assert ledger("fixed\t`test_old`")["open_findings"] == [], "editing a test's body after the review counts"
         assert not check(P)["done"] and check(P)["next_round"] == 2, "the fixes need a round"
         r2 = build("main", 2, P, req)
         assert r2["effort"] == effort_for(False, True), "--risky holds for later rounds"
         (P / "report-recheck-r2.md").write_text("NO FINDINGS\nchecked tests\nREVIEW COMPLETE\n")
+        c = check(P)
+        assert not c["done"] and c["checks"] == "missing" and c["verification"] == "missing", c
+        (P / "checks").write_text("# the suite\necho ran >> ../runs; exit 1\n")
+        assert check(P)["checks"] == "failed"
+        (P / "checks").write_text("echo ran >> ../runs\n")
+        c = check(P)
+        assert c["checks"] == "passed" and not c["done"], "passing commands alone are not an independent run"
+        Path("docs/wiki").mkdir(parents=True)
+        brief = brief_verifier(P)
+        assert (Path(brief["copy"]) / "a.py").read_text() == "x = 1\n" and "+x = 1" in Path(brief["brief"]).read_text()
+        shutil.rmtree(brief["copy"])
+        for text, want in [("VERDICT: PASS\n", "no command shown"), ("$ run\nVERDICT: FAIL\n", "failed"),
+                           ("$ run\nlooks fine\n", "inconclusive"), ("$ run\n1\nVERDICT: PASS\n", "passed")]:
+            (P / "verify-report.md").write_text(text)
+            assert check(P)["verification"] == want, want
         assert check(P)["done"] is True
+        assert Path("../runs").read_text().count("ran") == 2, "a pass is not rerun on unchanged code"
         Path("a.py").write_text("x = 2\n")  # a fix after the last review
+        assert check(P)["verification"] == "stale"
         c = check(P)
         assert not c["done"] and not c["reviewed"] and c["next_round"] == 3, c
         assert "a.py" not in git("ls-files"), "the check touched the real index"
@@ -549,9 +717,12 @@ def selftest():
         Path("docs/wiki/log/b.md").write_text("## [2026-01-01 10:00] review | Round 1, review\n## Result: Pass\n")
         c = check(P)
         assert c["done"] and not c["unlogged_reviews"], "the log is written after the review and needs no round"
-        assert c["report_rows"] == ["| Findings | 0 fixed, 1 fixed-no-test, 0 rejected, 0 deferred, 0 open |",
+        assert c["report_rows"] == ["| Findings | 0 fixed, 1 fixed-no-test, 0 rejected, 0 rejected-no-run, 0 deferred, 0 open |",
                                     "| Final check | done: true, reviewed: true, open findings: none, "
-                                    "untested fixes: review-r1-F1 |"], c["report_rows"]
+                                    "untested fixes: review-r1-F1, rejected without a run: none, deferred: none |",
+                                    "| Gate commands | not needed |", "| Independent run | not needed |"], c["report_rows"]
+        gate = (P / "gate.md").read_text()
+        assert gate.startswith("## Gate\n") and all(row in gate for row in c["report_rows"]), gate
         real = (P / "tree-1").read_text()
         (P / "tree-1").write_text(write_tree(P / "idx-old"))
         assert check(P)["unlogged_reviews"] == ["Round 1, review"], "an earlier run's entry does not count"
@@ -585,15 +756,21 @@ def selftest():
         assert check(P)["reviewed"], "the folder it runs from changes nothing"
         for r in r1["reviews"]:
             Path(r["report"]).write_text("F1 [minor] root.py:1: old\nREVIEW COMPLETE\n")
-        rows = "correctness-r1-F1\tdeferred\told code\ndesign-r1-F1\trejected\tno caller\n"
+        (P / "findings.tsv").write_text("correctness-r1-F1\tdeferred\told code\ndesign-r1-F1\trejected-no-run\tno caller\n")
+        (P / "task-only").write_text("set\n")
+        assert check(P)["open_findings"] == [], "with --task-only an old problem may be deferred from round 1"
+        (P / "task-only").unlink()
+        rows = "correctness-r1-F1\tdeferred\told code\ndesign-r1-F1\trejected-no-run\tno caller\n"
         (P / "findings.tsv").write_text(rows)
         assert check(P)["open_findings"] == ["correctness-r1-F1"], "round 1 covers the whole change: nothing to defer"
         Path("root.py").write_text("a = 3\n")
         build("main", 2, P, P / "req.md")
         (P / "report-recheck-r2.md").write_text("F1 [minor] sub/b.py:1: old\nREVIEW COMPLETE\n")
-        (P / "findings.tsv").write_text(rows.replace("deferred", "rejected") + "recheck-r2-F1\tdeferred\tuntouched by the fixes\n")
+        (P / "findings.tsv").write_text(rows.replace("deferred", "rejected-no-run") + "recheck-r2-F1\tdeferred\tuntouched by the fixes\n")
+        (P / "checks").write_text("true\n")
         c = check(P)
         assert c["done"] and c["deferred"] == ["recheck-r2-F1"] and c["counts"]["deferred"] == 1, c
+        assert c["verification"] == "not needed", "only a --risky change needs an independent run"
         for name in [".env", "sub/.env.local", "sub/key.pem"]:
             Path(name).write_text("KEY=hunter2\n")
             try:
@@ -613,9 +790,14 @@ def selftest():
 if __name__ == "__main__":
     if sys.argv[1:] == ["--selftest"]:
         selftest()
+    elif len(sys.argv) == 5 and sys.argv[1] == "--prove":
+        print(prove(*sys.argv[2:]))
+    elif len(sys.argv) == 3 and sys.argv[1] == "--verify":
+        print(json.dumps(brief_verifier(sys.argv[2]), indent=1))
     elif len(sys.argv) == 3 and sys.argv[1] == "--check":
         print(json.dumps(check(sys.argv[2]), indent=1))
-    elif len(sys.argv) in (5, 6) and sys.argv[5:] in ([], ["--risky"]):
-        print(json.dumps(build(*sys.argv[1:5], risky=sys.argv[5:] == ["--risky"]), indent=1))
+    elif len(sys.argv) >= 5 and set(sys.argv[5:]) <= {"--risky", "--task-only"}:
+        print(json.dumps(build(*sys.argv[1:5], risky="--risky" in sys.argv[5:],
+                               task_only="--task-only" in sys.argv[5:]), indent=1))
     else:
         sys.exit(__doc__)
