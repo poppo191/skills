@@ -1,6 +1,6 @@
 ---
 name: prepare-agent
-description: "Prime a new session: load karpathy-guidelines, then have a subagent on a strong model explore and analyze the repo and brief you, or return an implementation plan if you name a task. Run only when the user types /prepare-agent or asks for it, or when a subagent's brief names it."
+description: "Prime a new session: load karpathy-guidelines, then have a subagent on a strong model explore and analyze the repo and brief you, or return an implementation plan if you name a task. Run only when the user types /prepare-agent or asks for it, or when the conductor skill plans its work with it."
 argument-hint: "[focus area, or a task to plan]"
 ---
 

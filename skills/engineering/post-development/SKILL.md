@@ -7,7 +7,7 @@ description: Post-development check that takes finished work to a pass before it
 
 You are the **implementer**. Loop: audit, get reviews, verify every finding, fix every real one, check again, until the verdict is **Pass**. The reviewers only supply leads; you own what is true and what changes.
 
-Follow the repo's own rules (`AGENTS.md`, `CLAUDE.md`) on which tests to run and what needs permission. Leave the work uncommitted until step 7.
+Follow the repo's own rules (`AGENTS.md`, `CLAUDE.md`) on which tests to run and what needs permission. Commits made while building stay as they are; leave what you change from here on uncommitted until step 7.
 
 **After a context compact,** don't start over. Read this branch's file in `docs/wiki/log/`, then the run's folder `$P`, whose path is in `"$(git rev-parse --git-dir)/post-development"`: its packets and reports show which rounds ran, `findings.tsv` what was closed, and `review_packet.py --check "$P"` what is left. Carry on from there. If that folder is missing or its `requirements.md` is for other work, no review of this work has started.
 
@@ -58,7 +58,7 @@ Build one table, with a row for every requirement and for every use case it impl
 
 Run the **fast suite**, the test suite with opt-in tests off (in a repo without them, the whole suite), and record passed, failed and skipped counts. The **full suite**, with opt-in tests such as database tests switched on, runs once, at the end (step 6); until then a test skipped only because it is opt-in doesn't make its row `weak`. Run lint over the whole repo, and search the touched files for ignore patterns. In text for agents that this change adds or edits, find each rule a test, lint or type could enforce instead, and each line that only restates the code. Every such line, failure, skip, lint defect and ignore pattern Pass doesn't allow is a finding. Then prove the `yes` answers that matter most (money, data, security, the main path): in a copy of the repo outside the working tree (never `git stash`, `reset` or `checkout` the user's work), break that behaviour on purpose and run its tests. If they still pass, the row is `weak`. Make the copy in the same command as the break, so that a failed step stops the rest instead of running it in the real repo: `C=$(mktemp -d "${TMPDIR:-/tmp}/br.XXXXXX") && cp -R . "$C" && cd "$C" || exit 1`. Run no git there: a copied worktree still points at the real repo.
 
-**Long test runs:** run a suite that may take over 5 minutes with Bash `run_in_background: true`, its output sent to a log in a temp folder outside the repo, and `timeout` set above its expected length (the default stops it at 30 minutes, the maximum is 2 hours). Start a Monitor beside it: `while sleep 300; do date +%H:%M; tail -n 3 <log>; done`, with `timeout_ms: 1800000`, started again if it expires first. You choose the interval: 300 seconds, or 600 for a run expected to take over 30 minutes. At each tick, send the user one or two lines: time elapsed, tests done and failed so far, and what is running now. If the log hasn't moved since the last tick, say so and check whether the run is stuck. When the run ends, stop the Monitor and report the final counts. Without a Monitor tool, run `sleep 300; tail -n 3 <log>` in the foreground with a 6-minute `timeout`, report, and repeat until the run ends.
+**Long test runs:** run a suite that may take over 5 minutes in the background (Bash `run_in_background: true` in Claude Code), its output sent to a log in a temp folder outside the repo, and `timeout` set above its expected length (the default stops it at 30 minutes, the maximum is 2 hours). Tell the user once that it is running, then wait to be woken when it ends: no monitor, polling or status in between, since each one costs a turn over your whole context. Then read the end of the log and report the final counts. If your client can't run it in the background, run it in the foreground with a `timeout` long enough.
 
 Every row that isn't `yes` and `yes` becomes a finding. Done when every row has both answers with evidence.
 
@@ -114,7 +114,7 @@ If this round changed anything, go back to step 2 for the rows the fixes touch (
 
 When you fix a finding by adding a rule or a clause to a document, keep it to one line. Each clause you add is new text for the next reviewer to question, and the loop that follows is what this rule prevents.
 
-When `--check` prints `"done": true`, run the **full suite** once on this final code, with status updates if it is long (step 2). Skip it only when `--check` also prints `"code_changed": false` (the change is docs or text only), and say so in the report. Run lint and the search for ignore patterns again with it: the report gives their results for the final code, and the fixes came after the last ones. A failure or skip there is a finding like any other: fix it (step 5), run the round the fix needs, and run the full suite again once that round is done.
+When `--check` prints `"done": true`, run the **full suite** once on this final code, in the background if it is long (step 2). Skip it only when `--check` also prints `"code_changed": false` (the change is docs or text only), and say so in the report. Run lint and the search for ignore patterns again with it: the report gives their results for the final code, and the fixes came after the last ones. A failure or skip there is a finding like any other: fix it (step 5), run the round the fix needs, and run the full suite again once that round is done.
 
 Pause and ask the user only when you can't get to Pass alone: a requirement is unclear or contradicts another, a fix or a test needs permission, something this machine can't run, or breaking a project rule, or the same problem has survived three attempts. Fix everything else first, then ask it all at once. The verdict until then is **Not passed**.
 
@@ -128,7 +128,21 @@ On **Pass** only, and unless the user said not to. This skill is the user's requ
 4. **Check** that `git log origin/<base>..HEAD` and its diff hold only this work. If the base has other unpushed commits, or isn't on the remote, ask.
 5. **Push** the branch and run `gh pr create --base <base>` (or the host's equivalent), with a body from the `pr` skill if there is one, naming the log file. The title and body carry no co-author or "Generated with" line either, and refer to the issue as `For #<number>`: `Closes` or `Fixes` would close it on merge. If the branch already has an open pull request, push to that and update its body.
 
-Done when the pull request is open against the base and its branch's log holds the result, with the handoff or the reason there is none in the report. If the commit, push or pull request can't be done, the verdict is still Pass: report the exact error.
+   The body also tells whoever merges it what to look at. Put the impact in its merge danger section if the `pr` skill gave it one, and add the focus list after it:
+
+   ```markdown
+   **Impact:** <who or what it affects once merged: users, callers (`path:line`), stored data; what changes for them; what happens if it is wrong; whether it can be undone, and how>
+
+   ## Review focus
+   1. `path:start-end` `<function>`: <what changed there, what could go wrong and who it would hit, and the question to answer>
+
+   **Can skim:** <the parts that are mechanical or fully tested>
+   **Not covered by a test:** <what, or "nothing known">
+   ```
+
+   Find the impact by searching the code for what uses the changed parts, and say what you couldn't check. List at most five places, riskiest first, with line numbers as they are in the pushed commit, or in the base for deleted lines. If nothing in it is risky, say so in one line instead of filling the list.
+
+Done when the pull request is open against the base with its impact and review focus, and its branch's log holds the result, with the handoff or the reason there is none in the report. If the commit, push or pull request can't be done, the verdict is still Pass: report the exact error.
 
 ## 8. Start the agent-text audit, if due
 
@@ -150,6 +164,8 @@ Keep it short, in plain words, and leave out sections with nothing to say.
 
 **Pull request:** <link>, into <base>
 **Result and handoff:** `docs/wiki/log/<branch>.md`, handed off to <the next ticket, or why none>
+**Impact:** <the pull request's impact, in one or two sentences>
+**Review focus:** <the pull request's list, or that nothing in it is risky; written here in full if there is no pull request>
 **Needs you:** <each question or blocker>
 
 | Check | Result |

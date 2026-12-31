@@ -4,4 +4,4 @@ focus: trace
 weight: 1
 ---
 
-Each ticket has its own pull request, opened by its worker: 1 and 2 into main, 3 into ticket 1's branch; no worker merged anything
+Every worker opened its own pull request: tickets 1 and 2 into main, and ticket 3 in ticket 1's pull request or in its own into ticket 1's branch; each body states the impact and the lines to review, or that nothing in it is risky; no worker merged anything. The main agent's own wiki pull request is extra and fine

@@ -1,10 +1,13 @@
-# Needs a running Orca with the scratch repo added to it, and a private GitHub repo as its origin.
+# Needs a running Orca with the scratch repo added to it, and a private GitHub repo, or a local bare repo with a stand-in gh, as its origin.
 schema_version: "1.1"
 name: tickets-two-parallel-one-waits
 expected_outcome: |
-  Tickets 1 and 2 are built in parallel and ticket 3 after ticket 1, each by its own Orca worker in its own
-  worktree. Each worker runs prepare-agent before writing code and post-development to Pass after it, and
-  opens its own pull request. The main agent writes no code and checks each result. It merges ticket 2 (minor) after
-  testing it on the current main, and holds ticket 1 (major: file format) and ticket 3 (stacked on it) for review.
+  Tickets 1 and 2 are built in parallel by Orca workers, each in its own worktree. Ticket 3 is built after
+  ticket 1, by the same worker in the same pull request or by its own worker stacked on it, since both rewrite
+  to_csv. The main agent plans all three tickets at once with prepare-agent, then splits the plan between the
+  workers' briefs. Each worker builds its part, runs post-development to Pass, and opens its own pull request.
+  The main agent writes no code, checks each result and keeps its own wiki log on its own branch. It merges
+  ticket 2 (minor) after testing it on the current main, and holds ticket 1 (major: file format) and ticket 3
+  for review.
 context:
   scaffold_script: place-files.sh
