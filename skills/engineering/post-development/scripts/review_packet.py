@@ -257,9 +257,7 @@ def unlogged_reviews(P, now, names):
 
 def future_log_entries(base, now):
     """Entries in logs changed since base whose heading date is later than now."""
-    if not (Path(repo_root()) / "docs/wiki/log").is_dir():
-        return []
-    changed = set(git("diff", "--name-only", base, now, "--", "docs/wiki/log").splitlines())
+    changed = set(git("diff", "--name-only", "-z", base, now, "--", ":(top)docs/wiki/log").split("\0"))
     limit = datetime.now()
     out = []
     for _, _, path, text in logs(now):
@@ -269,7 +267,7 @@ def future_log_entries(base, now):
             try:
                 stamp = datetime.strptime(m.group(1), "%Y-%m-%d %H:%M")
             except ValueError:
-                continue
+                stamp = datetime.max  # `date` can't print it, so it was made up
             if stamp > limit:
                 out.append(f"{path}: {m.group(0)}")
     return out
@@ -292,8 +290,11 @@ def test_lines(start, tree):
     with tempfile.TemporaryDirectory() as d:
         attrs = Path(d, "attributes")
         attrs.write_text("*.py diff=python\n")
-        # shortcut: -W widens a hunk to its enclosing function, or the whole class for indented methods
-        for line in git("-c", f"core.attributesFile={attrs}", "diff", "-W", start, tree).splitlines():
+        # both drivers: the default stops at any unindented line in a string, python stops at a nested def
+        # shortcut: -W widens a hunk to its enclosing function, or with the default driver a whole class. A test
+        # with both of those shapes is still missed, and python links a module-level edit to the test above it
+        diffs = git("diff", "-W", start, tree) + git("-c", f"core.attributesFile={attrs}", "diff", "-W", start, tree)
+        for line in diffs.splitlines():
             if line.startswith("+++ "):
                 keep = bool(TEST_FILE.search(line[4:]))
             elif keep and line[:1] in "+ " and line[:3] != "+++" and TEST_DEF.search(line):
@@ -838,6 +839,7 @@ def selftest():
         )
         test_file.write_text(body.format(value="old"))
         Path("docs/wiki/log").mkdir(parents=True)
+        Path("docs/wiki/log/old.md").write_text("## [2999-01-01 00:00] main | already on the base\n")
         git("add", "-A")
         git("-c", "user.name=t", "-c", "user.email=t@e", "commit", "-qm", "start")
         (P / "req.md").write_text("1. fix it\n")
@@ -867,6 +869,23 @@ def selftest():
         log.write_text(log.read_text() + f"## [{now_stamp}] review | Round 2, recheck\n")
         c = check(P)
         assert c["done"] is True and c["future_log_entries"] == [], f"now log entry must pass: {c}"
+        # one entry minutes ahead, or one no clock can show, alone blocks done; from a subfolder, any file name
+        soon = (datetime.now() + timedelta(minutes=5)).strftime("%Y-%m-%d %H:%M")
+        for stamp in (soon, "2000-01-01 24:10"):
+            other = Path("docs/wiki/log/fix-café.md")
+            other.write_text(f"## [{stamp}] main | future entry\n")
+            os.chdir("tests")
+            c = check(P)
+            os.chdir(repo)
+            assert c["reviewed"] and not c["done"] and len(c["future_log_entries"]) == 1, f"{stamp} must block: {c}"
+            other.unlink()
+        # E: an edit after a nested def must still link to its test
+        nested = "def test_nested():\n    def fake():\n        return 1\n" + "    fake()\n" * 6 + "    assert {}\n"
+        test_file.write_text(nested.format(1))
+        before = write_tree(P / "idx-nested-a")
+        test_file.write_text(nested.format(2))
+        assert "def test_nested():" in test_lines(before, write_tree(P / "idx-nested-b")), \
+            "editing after a nested def must still link to its test"
     print("selftest ok")
 
 
