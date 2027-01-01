@@ -165,7 +165,8 @@ with the Write tool. Then reply with the single word: saved.
 VERIFY_BRIEF = """Check that a finished code change works by running it. You did not write it, and you
 are not reviewing its code: use the changed behaviour the way its user would (run the command,
 call the function from a script, send the request, open the page) and compare what happens with
-each requirement, its error cases included. The existing tests passing is not evidence.
+each requirement, its error cases included. The existing tests passing is not evidence, and the
+full suite has already passed on this code: don't run it.
 
 - A copy of the code to run it in: {copy}
   Work only there. Ignored files (dependencies, build output) are not in it: install them there.
