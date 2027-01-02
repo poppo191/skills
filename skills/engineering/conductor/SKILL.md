@@ -96,9 +96,11 @@ Write a task's brief to its own spec file when it is about to start, ending with
 >
 > **Plan:** `<this task's part of the plan>`
 
+When a task's wrong output can't be undone (it deletes or permanently filters data, or moves money), the brief lists the ways its input can mislead it (late, partial, missing, stale, renamed) and asks for a refusal test for each.
+
 Tell the user which workers are running, then end your turn. Orca wakes you when a worker reports, asks or stops, so post no status in between: each one costs a turn over your whole context. If the user asks how it is going, read `task-list` and `worker-list` and answer once.
 
-**Quiet timer.** Only in Claude Code, only when your instructions say this session's prompt cache lasts 1 hour, and only while a worker runs, keep one background `sleep 2700` (45 minutes) going, with its `timeout` set to 3000000, since the default stops it at 30 minutes. A turn before the hour is up keeps the cache. With a shorter cache, run none.
+**Quiet timer.** Only in Claude Code, only when your instructions say this session's prompt cache lasts 1 hour, and only while a worker runs, keep one background `sleep 2700` (45 minutes) going, with its `timeout` set to 3000000, since the default stops it at 30 minutes; on macOS run it as `caffeinate -i -s sleep 2700`, so an idle machine doesn't sleep and stall its workers and CI runners. A turn before the hour is up keeps the cache. With a shorter cache, run none.
 
 - Whenever something else wakes you, stop the timer and start a new one, in the same message as your other commands.
 - When it fires, run `worker-list` once. If every worker is moving, start the next timer and end your turn without a word to the user. If one looks stuck, look with `worker-read`, then steer it or tell the user.
@@ -120,6 +122,8 @@ Then:
 - **Something else is missing:** send the same worker back, saying what is missing. A worker that skipped a skill goes back to run it, however good its code looks.
 - **It has a question:** answer it yourself, from the sources or by judging the worker's recommendation. Pass it to the user only if it meets the rule in **When to ask the user**.
 - **It came back twice with the same gap:** start a new worker in the same worktree, told to read the branch's log and carry on from the first open step. If that one fails too, tell the user.
+
+A brief sent to an existing worker with `orchestration send` restates how to finish: report with the completion command the orchestration guide gives (`worker_done`), not plain text. Before removing a worker's worktree, confirm in `worker-list` that every one of its dispatches has settled.
 
 Tell the user in one or two lines each time a task passes or blocks.
 
